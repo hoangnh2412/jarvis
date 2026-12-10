@@ -1,5 +1,5 @@
 import { configurePlatformHttp } from '@platform/core'
-import { getLoginScopeHeaders } from '../auth/loginScope'
+import { getApiScopeHeaders } from '../auth/apiScope'
 
 /** Shared API base — same-origin `/api/` → Vite proxy / mock middleware */
 export const BASE_URL = import.meta.env.VITE_API_URL
@@ -82,7 +82,7 @@ export function configureSampleHttp() {
     baseURL: BASE_URL,
     apiKey: API_KEY,
     apiKeyHeader: API_KEY_HEADER,
-    getScopeHeaders: getLoginScopeHeaders,
+    getScopeHeaders: getApiScopeHeaders,
   })
 }
 

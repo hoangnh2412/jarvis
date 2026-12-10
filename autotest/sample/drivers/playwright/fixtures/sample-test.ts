@@ -1,15 +1,24 @@
 import { test as base } from '@playwright/test';
-import { createPlaywrightBrowserDriver, createPlaywrightTransport } from '@jarvis/autotest.playwright';
-import { loadEnv } from '../../../config/env';
+import { createPlaywrightTransport } from '@jarvis/autotest.playwright';
+import { loadEnv, type SampleEnv } from '../../../config/env';
 import { bootstrap, type SampleApp } from '../../../composition/bootstrap';
+import { bootstrapWeb, type SampleWeb } from '../../../composition/bootstrap-web';
+import { createSamplePlaywrightBrowserDriver } from '../SamplePlaywrightBrowserDriver';
 
-export const test = base.extend<{ app: SampleApp }>({
-  app: async ({ request, page }, use) => {
-    const env = loadEnv();
-    const transport = createPlaywrightTransport(request);
-    const driver = createPlaywrightBrowserDriver(page);
-    const app = bootstrap(transport, env, driver);
-    await use(app);
+/**
+ * Fixture sample:
+ * - `app`: facade API — chỉ dùng `request`, không mở trình duyệt (spec API chạy được khi chưa cài chromium).
+ * - `web`: facade UI — dùng `page`.
+ */
+export const test = base.extend<{ env: SampleEnv; app: SampleApp; web: SampleWeb }>({
+  env: async ({}, use) => {
+    await use(loadEnv());
+  },
+  app: async ({ request, env }, use) => {
+    await use(bootstrap(createPlaywrightTransport(request), env));
+  },
+  web: async ({ page, env }, use) => {
+    await use(bootstrapWeb(createSamplePlaywrightBrowserDriver(page), env));
   },
 });
 

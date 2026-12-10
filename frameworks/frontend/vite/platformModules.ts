@@ -31,6 +31,11 @@ export const PLATFORM_FRONTEND_MODULES: PlatformModuleSpec[] = [
     entryFile: 'index.ts',
   },
   {
+    packageName: '@platform/businessprofile',
+    rootDir: 'modules/businessprofile/frontend/src',
+    entryFile: 'index.ts',
+  },
+  {
     packageName: '@platform/orgs',
     rootDir: 'modules/orgs/frontend/src',
     entryFile: 'index.ts',
@@ -53,6 +58,11 @@ export const PLATFORM_FRONTEND_MODULES: PlatformModuleSpec[] = [
   {
     packageName: '@platform/files',
     rootDir: 'modules/files/frontend/src',
+    entryFile: 'index.ts',
+  },
+  {
+    packageName: '@platform/numbering',
+    rootDir: 'modules/numbering/frontend/src',
     entryFile: 'index.ts',
   },
 ]

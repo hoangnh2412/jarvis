@@ -12,3 +12,4 @@ export {
 } from './req'
 export { default } from './req'
 export type { PlatformHttpConfig } from './req'
+export { fetchOrThrow, toHttpError, toFetchHttpError, type HttpErrorBody } from './httpError'

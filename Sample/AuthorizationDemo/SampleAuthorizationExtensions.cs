@@ -8,7 +8,8 @@ using Sample.Persistence;
 namespace Sample.AuthorizationDemo;
 
 /// <summary>
-/// Gắn Platform.Authorization (RBAC + ABAC) vào Sample; identity nằm trên <see cref="SampleTenantDbContext"/> (schema <c>identity</c>).
+/// Gắn Platform.Authorization (RBAC + ABAC) vào Sample; identity nằm trên CSDL tenant (schema <c>identity</c>),
+/// đọc qua <see cref="SampleIdentityDbContext"/>.
 /// </summary>
 public static class SampleAuthorizationExtensions
 {
@@ -19,7 +20,8 @@ public static class SampleAuthorizationExtensions
         builder.AddPlatformAuthorizationOperands(SampleAuthorizationDemoData.ConfigureOperands);
         builder.AddPlatformAuthorizationSeed(SampleAuthorizationDemoData.ConfigureSeed);
 
-        builder.Services.AddScoped<IdentityDbContextBase>(sp => sp.GetRequiredService<SampleTenantDbContext>());
+        // Identity đọc qua SampleIdentityDbContext — kết nối theo tenant gốc của tài khoản (D2.1), không theo tenant đã đổi.
+        builder.Services.AddScoped<IdentityDbContextBase>(sp => sp.GetRequiredService<SampleIdentityDbContext>());
         // Bật khi cần role claim / user / expense demo (sau catalog seed Order 0).
         // builder.Services.AddDataSeeder<SampleAuthorizationDemoDatabaseSeeder>();
 

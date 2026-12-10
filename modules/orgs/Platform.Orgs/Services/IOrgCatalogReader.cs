@@ -1,3 +1,4 @@
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs.Models;
 
 namespace Platform.Orgs.Services;
@@ -20,7 +21,7 @@ public interface IOrgCatalogReader<TReadModel>
 
     Task<IReadOnlyList<TReadModel>> ListAsync(
         Guid tenantId,
-        bool? isActive = null,
+        CatalogLockLevel? lockLevel = null,
         string? search = null,
         CancellationToken cancellationToken = default);
 }

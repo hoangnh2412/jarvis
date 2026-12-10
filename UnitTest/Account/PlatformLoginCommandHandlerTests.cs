@@ -6,13 +6,17 @@ using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.Account;
 using Platform.Modules.Account.Commands;
 using Platform.Modules.Account.Services;
+using Platform.Authentication.Identity.Domain;
+using Platform.Modules.IdentityAdmin.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Platform.Authorization.EntityFramework.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Moq;
-using Platform.Authentication.Identity.Domain;
+using Platform.Authentication;
 using Platform.Authentication.Jwt;
 
 public sealed class PlatformLoginCommandHandlerTests
@@ -50,11 +54,21 @@ public sealed class PlatformLoginCommandHandlerTests
         return result.ClaimsIdentity;
     }
 
+    private static PlatformIdentityManagers CreatePlatformIdentityManagers(Mock<UserManager<User>> userManager) =>
+        new(
+            userManager.Object,
+            IdentityMockHelpers.MockRoleManager<Role>().Object);
+
     private static PlatformLoginCommandHandler CreateHandler(
         Mock<UserManager<User>> userManager,
         IOptionsMonitor<AuthenticationJwtOption>? jwtOptions = null,
         IConfiguration? configuration = null) =>
-        new(userManager.Object, CreateIssuer(jwtOptions, configuration));
+        new(
+            CreatePlatformIdentityManagers(userManager),
+            CreateIssuer(jwtOptions, configuration),
+            CreatePlatformStore(),
+            IdentityMockHelpers.NoHttpContext(),
+            IdentityMockHelpers.SessionOptions());
 
     [Fact(DisplayName = "User without TenantId (global Admin) gets no tenant claim")]
     public async Task HandleAsync_omits_tenant_claim_when_user_has_no_tenant()
@@ -72,6 +86,9 @@ public sealed class PlatformLoginCommandHandlerTests
         var identity = await ValidateAsJwtBearerAsync(result.AccessToken);
         Assert.Null(identity.FindFirst(ClaimTypes.GroupSid));
         Assert.Equal("platform", identity.FindFirst("realm")?.Value);
+        // Yêu cầu 8 + ADR 2026-11-19 D4: phiên Platform không mang org và không bị khoá Tenant/Org làm chỉ đọc.
+        Assert.Null(identity.FindFirst(AccessTokenClaims.OrgId));
+        Assert.Null(identity.FindFirst(AccessTokenClaims.AccessMode));
     }
 
     [Fact]
@@ -248,4 +265,18 @@ public sealed class PlatformLoginCommandHandlerTests
 
         Assert.True(validation.IsValid, validation.Exception?.Message);
     }
+
+    private static IPlatformIdentityStore CreatePlatformStore()
+    {
+        var db = new PlatformLoginTestDbContext(new DbContextOptionsBuilder<PlatformLoginTestDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        var mock = new Mock<IPlatformIdentityStore>();
+        mock.Setup(s => s.DbContext).Returns(db);
+        return mock.Object;
+    }
+
+    private sealed class PlatformLoginTestDbContext(DbContextOptions<PlatformLoginTestDbContext> options)
+        : IdentityDbContextBase(options);
+
 }

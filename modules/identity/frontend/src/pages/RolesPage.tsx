@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
-import { AdminList, ConfirmDialog, FeatureDialog, Tag, notify, type AdminListColumn, type RowActionItem } from '@platform/core'
+import { AdminList, ConfirmDialog, FeatureDialog, Tag, getErrorMessage, notify, type AdminListColumn, type RowActionItem } from '@platform/core'
 import { Pencil, Plus, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -16,6 +16,7 @@ import {
   type SystemRole,
 } from '../services/roles'
 import { identityQueryKeys } from '../services/users'
+import { getIdentityRealm } from '../config'
 import { notifyApiError } from '../notify'
 import { searchNormalize } from '../utils'
 import { btnAuxClass, btnPrimaryClass, fieldInputClass, labelClass } from '../components/fieldStyles'
@@ -92,13 +93,15 @@ export type RolesPageProps = {
 /** Trang quản lý vai trò và quyền theo nhóm chức năng. */
 export function RolesPage({ permissionUsageHintFor, policyCatalogPath }: RolesPageProps) {
   const queryClient = useQueryClient()
-  const rolesQuery = useQuery({ queryKey: identityQueryKeys.roles, queryFn: listSystemRoles, retry: false })
+  // Site Platform không có `PUT /api/v1/platform/roles/{id}/policies` — ẩn phần gán phạm vi dữ liệu cho vai trò.
+  const canAssignPolicies = getIdentityRealm() !== 'platform'
+  const rolesQuery = useQuery({ queryKey: identityQueryKeys.roles(), queryFn: listSystemRoles, retry: false })
 
   useEffect(() => {
     if (rolesQuery.isError) notifyApiError(rolesQuery.error)
   }, [rolesQuery.error, rolesQuery.isError])
   const catalogQuery = useQuery({
-    queryKey: identityQueryKeys.permissionCatalog,
+    queryKey: identityQueryKeys.permissionCatalog(),
     queryFn: () => listPermissionCatalog(permissionUsageHintFor),
     retry: false,
   })
@@ -111,7 +114,7 @@ export function RolesPage({ permissionUsageHintFor, policyCatalogPath }: RolesPa
   const [pendingDelete, setPendingDelete] = useState<SystemRole | null>(null)
 
   const refreshRoles = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.roles })
+    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.roles() })
   }, [queryClient])
 
   const filteredRoles = useMemo(() => {
@@ -196,7 +199,7 @@ export function RolesPage({ permissionUsageHintFor, policyCatalogPath }: RolesPa
     },
     {
       key: 'grants',
-      label: 'Phân quyền & phạm vi',
+      label: canAssignPolicies ? 'Phân quyền & phạm vi' : 'Phân quyền',
       render: (role) => (
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -210,21 +213,23 @@ export function RolesPage({ permissionUsageHintFor, policyCatalogPath }: RolesPa
             <ShieldCheck className="size-4 shrink-0" aria-hidden />
             Phân quyền
           </button>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation()
-              setPolicyRole(role)
-            }}
-            className={btnAuxClass}
-          >
-            <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
-            Phạm vi
-          </button>
+          {canAssignPolicies ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation()
+                setPolicyRole(role)
+              }}
+              className={btnAuxClass}
+            >
+              <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
+              Phạm vi
+            </button>
+          ) : null}
         </div>
       ),
     },
-  ], [])
+  ], [canAssignPolicies])
 
   const actionsFor = useCallback((row: SystemRole): RowActionItem[] => {
     const role = roles.find((candidate) => candidate.id === row.id) ?? row
@@ -247,7 +252,7 @@ export function RolesPage({ permissionUsageHintFor, policyCatalogPath }: RolesPa
         searchPlaceholder="Tìm tên hoặc mô tả vai trò..."
         emptyMessage={
           rolesQuery.isError
-            ? 'Không tải được danh sách vai trò.'
+            ? getErrorMessage(rolesQuery.error, 'Không tải được danh sách vai trò.')
             : rolesQuery.isLoading
               ? 'Đang tải danh sách vai trò…'
               : 'Không tìm thấy vai trò phù hợp.'
@@ -267,17 +272,19 @@ export function RolesPage({ permissionUsageHintFor, policyCatalogPath }: RolesPa
         onClose={() => setAuthorizationRole(null)}
         onSavePermissions={roleSavePermissions}
       />
-      <RolePolicyDialog
-        open={Boolean(policyRole)}
-        role={policyRole}
-        onClose={() => setPolicyRole(null)}
-        onSave={async (codes) => {
-          await roleSavePolicies(codes)
-          setPolicyRole(null)
-        }}
-        saving={policyMutation.isPending}
-        policyCatalogPath={policyCatalogPath}
-      />
+      {canAssignPolicies ? (
+        <RolePolicyDialog
+          open={Boolean(policyRole)}
+          role={policyRole}
+          onClose={() => setPolicyRole(null)}
+          onSave={async (codes) => {
+            await roleSavePolicies(codes)
+            setPolicyRole(null)
+          }}
+          saving={policyMutation.isPending}
+          policyCatalogPath={policyCatalogPath}
+        />
+      ) : null}
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         onClose={() => setPendingDelete(null)}

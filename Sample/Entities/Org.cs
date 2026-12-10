@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Platform.DDD.Domain.Entities;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs;
 
 namespace Sample.Entities;
@@ -18,7 +19,7 @@ public class Org : BaseEntity<Guid>, IOrgManagementEntity
 
     public string Name { get; set; } = string.Empty;
 
-    public bool IsActive { get; set; } = true;
+    public CatalogLockLevel LockLevel { get; set; } = CatalogLockLevel.None;
 
     public string? TaxCode { get; set; }
 }

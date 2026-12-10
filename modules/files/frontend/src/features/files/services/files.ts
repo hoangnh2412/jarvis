@@ -41,7 +41,6 @@ import {
   mapTreeChildrenToFolderEntries,
   mapUploadResponseToEntries,
   mergeFileEntries,
-  readApiErrorMessage,
   toFilePath,
 } from './mapping'
 import instance from './req'
@@ -112,12 +111,8 @@ export const callGetTreeFolderChildren = async (
   connection?: FilesConnection,
 ): Promise<FileEntry[]> => {
   const conn = resolveConnection(connection)
-  try {
-    const folders = await fetchTreeFolderChildren(conn, parentPath)
-    return mergeFileEntries(folders, getEmptyFolderEntries(parentPath))
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
-  }
+  const folders = await fetchTreeFolderChildren(conn, parentPath)
+  return mergeFileEntries(folders, getEmptyFolderEntries(parentPath))
 }
 
 export const callGetFileList = async (
@@ -125,16 +120,12 @@ export const callGetFileList = async (
   connection?: FilesConnection,
 ): Promise<ListFilesResult> => {
   const conn = resolveConnection(connection)
-  try {
-    const prefix = params.path?.trim() || undefined
-    const [paths, treeFolders] = await Promise.all([
-      listRawPaths(conn, prefix),
-      fetchTreeFolderChildren(conn, params.path?.trim() ?? ''),
-    ])
-    return buildListResult(params, paths, treeFolders)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
-  }
+  const prefix = params.path?.trim() || undefined
+  const [paths, treeFolders] = await Promise.all([
+    listRawPaths(conn, prefix),
+    fetchTreeFolderChildren(conn, params.path?.trim() ?? ''),
+  ])
+  return buildListResult(params, paths, treeFolders)
 }
 
 export const callGetAllEntries = async (
@@ -145,15 +136,11 @@ export const callGetAllEntries = async (
   try {
     return await callGetTreeFolderChildren('', conn)
   } catch {
-    // Tree API may return 501 when IFileTreeProvider is not registered — fall back to flat list.
+    // Tree API báo lỗi TreeNotSupported (98802) khi chưa đăng ký IFileTreeProvider — fall back to flat list.
   }
 
-  try {
-    const paths = await listRawPaths(conn)
-    return buildAllEntries(paths)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
-  }
+  const paths = await listRawPaths(conn)
+  return buildAllEntries(paths)
 }
 
 export const callUploadFiles = async (
@@ -164,31 +151,27 @@ export const callUploadFiles = async (
   const parentPath = payload.path?.trim() ?? ''
   const uploaded: ApiUploadFileResponse[] = []
 
-  try {
-    for (const file of payload.files) {
-      const fileName = buildFolderPath(parentPath, fileBaseName(file.name))
-      const formData = new FormData()
-      formData.append('file', file, fileBaseName(file.name))
+  for (const file of payload.files) {
+    const fileName = buildFolderPath(parentPath, fileBaseName(file.name))
+    const formData = new FormData()
+    formData.append('file', file, fileBaseName(file.name))
 
-      const response = await instance.post<ApiUploadFileResponse>(
-        `${filesBase(conn)}/upload`,
-        formData,
-        {
-          params: { fileName },
-          headers: { 'Content-Type': 'multipart/form-data' },
-        },
-      )
-      const body = unwrapAxiosData<ApiUploadFileResponse>(response)
-      uploaded.push(body)
+    const response = await instance.post<ApiUploadFileResponse>(
+      `${filesBase(conn)}/upload`,
+      formData,
+      {
+        params: { fileName },
+        headers: { 'Content-Type': 'multipart/form-data' },
+      },
+    )
+    const body = unwrapAxiosData<ApiUploadFileResponse>(response)
+    uploaded.push(body)
 
-      rememberFileSize(fileName, body.length ?? file.size)
-      clearEmptyFolderIfContainsFiles(fileName)
-    }
-
-    return mapUploadResponseToEntries(payload, uploaded)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
+    rememberFileSize(fileName, body.length ?? file.size)
+    clearEmptyFolderIfContainsFiles(fileName)
   }
+
+  return mapUploadResponseToEntries(payload, uploaded)
 }
 
 export const callCreateFolder = async (
@@ -198,15 +181,11 @@ export const callCreateFolder = async (
   const conn = resolveConnection(connection)
   const folderPath = buildFolderPath(payload.path, payload.name)
 
-  try {
-    await instance.post(filesBase(conn), null, {
-      params: { path: folderPath },
-    })
-    registerEmptyFolder(folderPath)
-    return mapCreateFolderToEntry(payload)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
-  }
+  await instance.post(filesBase(conn), null, {
+    params: { path: folderPath },
+  })
+  registerEmptyFolder(folderPath)
+  return mapCreateFolderToEntry(payload)
 }
 
 export const callDeleteFile = async (
@@ -216,19 +195,15 @@ export const callDeleteFile = async (
   const conn = resolveConnection(connection)
   const fullPath = toFilePath(entry)
 
-  try {
-    if (entry.type === 'folder') {
-      await instance.delete(filesBase(conn), { params: { prefix: fullPath } })
-      unregisterEmptyFolderTree(fullPath)
-      forgetFilePathTree(fullPath)
-      return
-    }
-
-    await instance.delete(filesBase(conn), { params: { fileName: fullPath } })
-    forgetFilePath(fullPath)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
+  if (entry.type === 'folder') {
+    await instance.delete(filesBase(conn), { params: { prefix: fullPath } })
+    unregisterEmptyFolderTree(fullPath)
+    forgetFilePathTree(fullPath)
+    return
   }
+
+  await instance.delete(filesBase(conn), { params: { fileName: fullPath } })
+  forgetFilePath(fullPath)
 }
 
 export const callRenameFile = async (
@@ -239,22 +214,18 @@ export const callRenameFile = async (
   const sourcePath = toFilePath(payload.entry)
   const targetPath = buildFolderPath(payload.entry.parentPath, payload.name.trim())
 
-  try {
-    await instance.patch(`${filesBase(conn)}/rename`, {
-      path: sourcePath,
-      newName: payload.name.trim(),
-    } satisfies ApiRenameFileRequest)
+  await instance.patch(`${filesBase(conn)}/rename`, {
+    path: sourcePath,
+    newName: payload.name.trim(),
+  } satisfies ApiRenameFileRequest)
 
-    if (payload.entry.type === 'folder') {
-      renameEmptyFolderRegistry(sourcePath, targetPath)
-    } else {
-      renameFileSizeRegistry(sourcePath, targetPath)
-    }
-
-    return mapRenameToEntry(payload)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
+  if (payload.entry.type === 'folder') {
+    renameEmptyFolderRegistry(sourcePath, targetPath)
+  } else {
+    renameFileSizeRegistry(sourcePath, targetPath)
   }
+
+  return mapRenameToEntry(payload)
 }
 
 export const callMoveFile = async (
@@ -265,23 +236,19 @@ export const callMoveFile = async (
   const sourcePath = toFilePath(payload.entry)
   const destinationFolder = payload.targetPath?.trim() ?? ''
 
-  try {
-    await instance.post(`${filesBase(conn)}/move`, {
-      sourcePath,
-      destinationFolder,
-    } satisfies ApiMoveFileRequest)
+  await instance.post(`${filesBase(conn)}/move`, {
+    sourcePath,
+    destinationFolder,
+  } satisfies ApiMoveFileRequest)
 
-    if (payload.entry.type === 'folder') {
-      moveEmptyFolderRegistry(sourcePath, destinationFolder)
-    } else {
-      const destinationPath = buildFolderPath(destinationFolder, payload.entry.name)
-      renameFileSizeRegistry(sourcePath, destinationPath)
-    }
-
-    return mapMoveToEntry(payload)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
+  if (payload.entry.type === 'folder') {
+    moveEmptyFolderRegistry(sourcePath, destinationFolder)
+  } else {
+    const destinationPath = buildFolderPath(destinationFolder, payload.entry.name)
+    renameFileSizeRegistry(sourcePath, destinationPath)
   }
+
+  return mapMoveToEntry(payload)
 }
 
 export const callGetViewUrl = async (
@@ -291,20 +258,16 @@ export const callGetViewUrl = async (
   const conn = resolveConnection(connection)
   const fileName = toFilePath(entry)
 
-  try {
-    const response = await instance.get<{ url: string }>(
-      `${filesBase(conn)}/view`,
-      { params: { fileName } },
-    )
-    const body = unwrapAxiosData<{ url?: string } | null>(response)
-    const url = body?.url?.trim()
-    if (!url) {
-      throw new Error('API không trả về URL xem file.')
-    }
-    return url
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
+  const response = await instance.get<{ url: string }>(
+    `${filesBase(conn)}/view`,
+    { params: { fileName } },
+  )
+  const body = unwrapAxiosData<{ url?: string } | null>(response)
+  const url = body?.url?.trim()
+  if (!url) {
+    throw new Error('API không trả về URL xem file.')
   }
+  return url
 }
 
 export const callDownloadFile = async (
@@ -314,29 +277,25 @@ export const callDownloadFile = async (
   const conn = resolveConnection(connection)
   const fileName = toFilePath(entry)
 
-  try {
-    const response = await instance.get<Blob>(`${filesBase(conn)}/download`, {
-      params: { fileName },
-      responseType: 'blob',
-    })
+  const response = await instance.get<Blob>(`${filesBase(conn)}/download`, {
+    params: { fileName },
+    responseType: 'blob',
+  })
 
-    const blob =
-      response.data instanceof Blob
-        ? response.data
-        : new Blob([response.data as BlobPart])
+  const blob =
+    response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data as BlobPart])
 
-    const blobUrl = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = blobUrl
-    anchor.download = entry.name
-    anchor.rel = 'noopener'
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
-  } catch (error) {
-    throw new Error(readApiErrorMessage(error))
-  }
+  const blobUrl = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = blobUrl
+  anchor.download = entry.name
+  anchor.rel = 'noopener'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000)
 }
 
 export const callOpenFile = async (

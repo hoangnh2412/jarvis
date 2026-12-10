@@ -1,10 +1,11 @@
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs.Abstractions;
 
 namespace Platform.Orgs.Services;
 
 internal static class OrgDescriptorMapper
 {
-    public static OrgDescriptor ToDescriptor<TOrg>(TOrg entity)
+    public static OrgDescriptor ToDescriptor<TOrg>(TOrg entity, CatalogLockLevel effectiveLockLevel)
         where TOrg : class, IOrgManagementEntity
     {
         return new OrgDescriptor
@@ -13,7 +14,8 @@ internal static class OrgDescriptorMapper
             TenantId = entity.TenantId,
             Code = entity.Code,
             Name = entity.Name,
-            IsActive = entity.IsActive,
+            LockLevel = entity.LockLevel,
+            EffectiveLockLevel = effectiveLockLevel,
             ParentId = entity.ParentId,
         };
     }

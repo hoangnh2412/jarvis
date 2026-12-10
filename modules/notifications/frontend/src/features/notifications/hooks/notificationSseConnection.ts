@@ -1,4 +1,5 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source'
+import { fetchOrThrow, getErrorMessage } from '@platform/core'
 import {
   getNotificationAuthHeaders,
   getNotificationRealtimeConfig,
@@ -56,6 +57,8 @@ async function startConnection() {
     signal: controller.signal,
     headers: getNotificationAuthHeaders(),
     openWhenHidden: true,
+    // Lỗi mạng / response lỗi theo hợp đồng lỗi của kit (body backend + status).
+    fetch: fetchOrThrow,
     onopen: async (response) => {
       const contentType = response.headers.get('content-type') ?? ''
       if (
@@ -85,11 +88,7 @@ async function startConnection() {
     },
     onerror: (cause) => {
       console.error('[notifications] SSE connection error:', cause)
-      notifyError(
-        cause instanceof Error
-          ? cause.message
-          : 'Kết nối realtime thông báo bị ngắt.',
-      )
+      notifyError(getErrorMessage(cause, 'Kết nối realtime thông báo bị ngắt.'))
     },
   })
     .then(() => {
@@ -101,11 +100,7 @@ async function startConnection() {
       if (controller.signal.aborted) return
 
       console.error('[notifications] SSE connection failed:', cause)
-      notifyError(
-        cause instanceof Error
-          ? cause.message
-          : 'Không thể kết nối realtime thông báo.',
-      )
+      notifyError(getErrorMessage(cause, 'Không thể kết nối realtime thông báo.'))
       throw cause
     })
     .finally(() => {

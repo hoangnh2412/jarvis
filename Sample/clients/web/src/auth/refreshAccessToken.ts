@@ -12,7 +12,7 @@ type TokenBody = TokenPayload & {
 
 let refreshing: Promise<string | null> | null = null
 
-/** Đổi access token bằng refresh token. Các request 401 dùng chung một lượt gọi. */
+/** Đổi access token App bằng refresh token App. Các request 401 dùng chung một lượt gọi. Platform không refresh. */
 export function refreshAccessToken(): Promise<string | null> {
   if (!refreshing) {
     refreshing = requestRefresh().finally(() => {
@@ -23,7 +23,7 @@ export function refreshAccessToken(): Promise<string | null> {
 }
 
 async function requestRefresh(): Promise<string | null> {
-  const refreshToken = getRefreshToken()
+  const refreshToken = getRefreshToken('app')
   if (!refreshToken) return null
 
   const response = await fetch('/api/v1/app/account/refresh', {
@@ -42,7 +42,7 @@ async function requestRefresh(): Promise<string | null> {
   const nextRefreshToken = payload?.refreshToken
   if (!accessToken || !nextRefreshToken) return null
 
-  setAccessToken(accessToken)
-  setRefreshToken(nextRefreshToken)
+  setAccessToken(accessToken, 'app')
+  setRefreshToken(nextRefreshToken, 'app')
   return accessToken
 }

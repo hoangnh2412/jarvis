@@ -3,8 +3,6 @@ export const TENANT_ROUTES = {
   create: '/tenants/create',
   detail: '/tenants/:id',
   edit: '/tenants/:id/edit',
-  connections: '/tenants/:id/connections',
-  domains: '/tenants/:id/domains',
 } as const
 
 export type TenantRouteKey = keyof typeof TENANT_ROUTES
@@ -27,12 +25,4 @@ export function getTenantDetailPath(id: string) {
 
 export function getTenantEditPath(id: string) {
   return withId(TENANT_ROUTES.edit, id)
-}
-
-export function getTenantConnectionsPath(id: string) {
-  return withId(TENANT_ROUTES.connections, id)
-}
-
-export function getTenantDomainsPath(id: string) {
-  return withId(TENANT_ROUTES.domains, id)
 }

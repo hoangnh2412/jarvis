@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { AxiosInstance } from 'axios'
-import { normalizeApiBaseUrl } from '@platform/core'
+import { normalizeApiBaseUrl, toHttpError } from '@platform/core'
 import {
   IMPORT_EXPORT_API_KEY_HEADER,
   IMPORT_EXPORT_ORG_HEADER,
@@ -13,7 +13,6 @@ import type {
   ImportResult,
   ImportExportEntitySummary,
   ImportExportFieldSchema,
-  PlatformBaseResponse,
   UpdateTemplateInput,
   UpdateTemplateMetadataInput,
 } from '../types'
@@ -25,6 +24,8 @@ import {
 export type ImportExportHttpConfig = {
   baseURL?: string
   apiKey?: string | (() => string | undefined)
+  /** Access token của phiên App — API import/export chỉ nhận phiên đăng nhập (ADR 2026-11-19 D1). */
+  getAccessToken?: () => string | null | undefined
   /** Optional — host demo only; resolved server-side into ICurrentTenant */
   getTenantId?: () => string | undefined
   /** Optional — working org đã chọn lúc đăng nhập (`X-Org-Id`). */
@@ -49,6 +50,10 @@ export function configureImportExportHttp(config: ImportExportHttpConfig) {
   })
 
   http.interceptors.request.use((req) => {
+    const token = config.getAccessToken?.()
+    if (token) {
+      req.headers.set('Authorization', `Bearer ${token}`)
+    }
     const apiKey = resolveApiKey()
     if (apiKey) {
       req.headers.set(IMPORT_EXPORT_API_KEY_HEADER, apiKey)
@@ -70,28 +75,10 @@ export function configureImportExportHttp(config: ImportExportHttpConfig) {
     return req
   })
 
+  // Cùng hợp đồng lỗi với platformHttp: nguyên body backend + status, không dựng câu mới.
   http.interceptors.response.use(
     (response) => response,
-    (error) => {
-      const payload = error.response?.data
-      if (payload && typeof payload === 'object') {
-        const platform = payload as PlatformBaseResponse<unknown>
-        if (platform.error?.systemMessage || platform.error?.message) {
-          return Promise.reject(
-            new Error(
-              platform.error.systemMessage ||
-                platform.error.message ||
-                'Request failed',
-            ),
-          )
-        }
-        const legacy = payload as { message?: string }
-        if ('message' in legacy && typeof legacy.message === 'string') {
-          return Promise.reject(payload)
-        }
-      }
-      return Promise.reject(error)
-    },
+    async (error) => Promise.reject(await toHttpError(error)),
   )
 }
 
@@ -297,6 +284,38 @@ export async function getImportExportEntityFields(
   )
 }
 
+export type ParseHeadersMapping = {
+  columnName: string
+  fieldName: string | null
+  required: boolean
+  unique: boolean
+  regex: string | null
+  minLength: number | null
+  maxLength: number | null
+  min: number | null
+  max: number | null
+}
+
+export type ParseHeadersResult = {
+  sheetName: string | null
+  mappings: ParseHeadersMapping[]
+}
+
+export async function parseExcelHeaders(
+  file: File,
+  headerRow: number = 1,
+  sheetName?: string,
+  entityKey?: string,
+): Promise<ParseHeadersResult> {
+  const form = new FormData()
+  form.append('File', file)
+  form.append('HeaderRow', String(headerRow))
+  if (sheetName) form.append('SheetName', sheetName)
+  if (entityKey) form.append('EntityKey', entityKey)
+  const { data } = await http.post('v1/templates/parse-headers', form)
+  return unwrap<ParseHeadersResult>(data, 'Không đọc được tiêu đề từ file Excel.')
+}
+
 export async function validateExcelImport(
   templateCode: string,
   file: File,
@@ -328,3 +347,25 @@ export async function importExcel(
 export function getImportExportHttp() {
   return http
 }
+
+export {
+  bindManagedTemplateHttp,
+  listManagedTemplates,
+  getManagedTemplate,
+  saveManagedTemplate,
+  deleteManagedTemplate,
+  downloadManagedTemplate,
+} from './managedTemplates'
+export type { TemplateDefinition, ManagedTemplate } from './managedTemplates'
+export {
+  configureManagedTemplates,
+  getManagedTemplateRuntime,
+  requireManagedTemplateRuntime,
+} from './managedTemplateRuntime'
+export type {
+  ManagedTemplateRuntime,
+  ManagedTemplateUploadResult,
+} from './managedTemplateRuntime'
+
+import { bindManagedTemplateHttp } from './managedTemplates'
+bindManagedTemplateHttp(getImportExportHttp)

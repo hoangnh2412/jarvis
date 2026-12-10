@@ -1,13 +1,14 @@
 using Asp.Versioning;
 using Platform.Caching;
 using Microsoft.AspNetCore.Mvc;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/cache-demo")]
-public class CacheDemoController(ICacheService cacheService) : ControllerBase
+public class CacheDemoController(ICacheService cacheService) : AppApiControllerBase
 {
     [HttpGet("product/{tenantId}/{id}")]
     public async Task<IActionResult> GetProductAsync(string tenantId, string id, CancellationToken cancellationToken)

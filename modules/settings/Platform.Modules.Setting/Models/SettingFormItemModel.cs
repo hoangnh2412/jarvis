@@ -39,6 +39,12 @@ public sealed class SettingFormItemModel
     /// </summary>
     public string Value { get; init; } = string.Empty;
 
-    /// <summary>True khi đã có bản ghi trong DB cho Key này; False khi mới dùng default từ Library.</summary>
+    /// <summary>True khi đã có bản ghi trong DB cho Key này ở phạm vi hiện tại; False khi giá trị kế thừa hoặc default.</summary>
     public bool IsPersisted { get; init; }
+
+    /// <summary>
+    /// Phạm vi giá trị kế thừa từ đâu: "Platform" / "Tenant" / null (phạm vi hiện tại hoặc default).
+    /// UI dùng để hiển thị badge "kế thừa từ…" (SET-BR-015).
+    /// </summary>
+    public string? InheritedFrom { get; init; }
 }

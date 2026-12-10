@@ -1,0 +1,145 @@
+id: WF-003
+type: feature
+title: "Business Profile (BPF) — thiết kế SAD/ERD/API → backend → frontend → test"
+module: BPF
+feature: bpf-core
+status: done
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-02T23:30:00+07:00
+    content: "Duyệt kế hoạch WF-003: 6 bước (SA → BE → FE → QC → review BE → review FE)"
+    source: chat
+
+runs:
+  - step: 01-architecture
+    role: solution-architect
+    at: 2026-12-02T23:35:00+07:00
+    result: done
+    approved_by: hoangnh
+    approved_at: 2026-12-02T23:55:00+07:00
+  - step: 02-develop-backend
+    role: backend-developer
+    at: 2026-12-03T00:36:57+07:00
+    result: done
+  - step: 03-develop-frontend
+    role: frontend-developer
+    at: 2026-12-03T02:24:39+07:00
+    result: done
+  - step: 04-test
+    role: quality-control
+    at: 2026-12-03T02:40:00+07:00
+    result: done
+  - step: 05-review-backend
+    role: backend-developer
+    at: 2026-12-03T02:50:00+07:00
+    result: done
+  - step: 06-review-frontend
+    role: frontend-developer
+    at: 2026-12-03T02:50:00+07:00
+    result: done
+
+context: "Module BPF đã có BR (001-003, 006), UC (001-003), FR (001-003), AC (001-011). Code hiện có: Platform.Modules.OrgProfile (17 trường, composite key OwnerType/OwnerId). Cần: thêm MST bắt buộc (18 trường), đổi PK sang Id, thêm tenant_id, audit fields, OrgUnit.businessProfileId (1:1 + thừa kế cây), bỏ LegalEntity/OrgChartPosition entity, CRUD pháp nhân, kiểm quyền, MST unique trong Org. Quyết định: DEC-REQ-009 (CAT, bỏ Position), DEC-REQ-010 (tách BPF, gom LegalEntity, MST bắt buộc, 1:1 thừa kế)."
+
+steps:
+  - id: 01-architecture
+    name: Thiết kế SAD / ERD / API spec
+    owner: solution-architect
+    skill: minipower-architecture-sad
+    status: done
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-12-02T23:55:00+07:00
+    inputs:
+      - "docs/business-profile/bpf-core/br.md (BPF-BR-001…003, 006)"
+      - "docs/business-profile/bpf-core/fr.md (BPF-FR-001…003)"
+      - "modules/orgprofile/Platform.Modules.OrgProfile/ (code hiện tại)"
+      - "Convention: minipower-backend-convention-dotnet, minipower-backend-entityframework-dotnet"
+    outputs:
+      - "docs/business-profile/bpf-core/sad.md: ERD + API 11 endpoint + migration plan"
+    acceptance:
+      - "ERD có đủ: id PK, tenant_id, org_id, owner_type/owner_id, tax_code NOT NULL, 17 trường, audit (created_at/by, updated_at/by)"
+      - "Constraint: UNIQUE(tenant_id, org_id, tax_code), UNIQUE(owner_type, owner_id)"
+      - "API spec: GET/PUT org-profile, GET/PUT tenant-profile, CRUD business-profiles, gắn/bỏ gắn unit, effective-business-profile"
+      - "Migration plan: org_profile → business_profile, legal_entity data migrate"
+    gate: review
+
+  - id: 02-develop-backend
+    name: Backend — entity + migration + API
+    owner: backend-developer
+    skill: minipower-backend-entityframework-dotnet
+    inputs:
+      - "Output bước 01 (ERD, API spec)"
+      - "modules/orgprofile/ (code hiện tại)"
+      - "Convention: minipower-backend-convention-dotnet"
+    outputs:
+      - "BusinessProfileEntity (IEntity<Guid>, ITenantEntity, ILogCreatedEntity, ILogUpdatedEntity)"
+      - "Migration: thêm id, tenant_id, tax_code, audit; bỏ legal_entity, org_chart_position"
+      - "OrgUnit: đổi legalEntityId → businessProfileId"
+      - "Controller: CRUD pháp nhân, gắn/bỏ gắn, effective (thừa kế cây)"
+      - "Validation: MST bắt buộc, MST unique per Org, giới hạn ký tự"
+    acceptance:
+      - "`dotnet build` exit 0"
+      - "Unit test: MST required, MST unique, tree inheritance, permission check"
+      - "`dotnet test` xanh (kể cả ArchitectureTests)"
+      - "API Swagger hoạt động cho 11 endpoint"
+    gate: none
+
+  - id: 03-develop-frontend
+    name: Frontend — form BPF + CRUD pháp nhân + gắn OrgUnit
+    owner: frontend-developer
+    skill: minipower-frontend-crud-react
+    inputs:
+      - "Output bước 02 (API sẵn sàng)"
+      - "modules/orgs/frontend/src/features/org/pages/OrgProfile/ (code hiện tại)"
+      - "Convention: minipower-frontend-convention-react"
+    outputs:
+      - "Form hồ sơ doanh nghiệp: thêm MST (required), validation"
+      - "Page CRUD pháp nhân (danh sách, tạo, sửa)"
+      - "OrgUnit form: đổi legalEntityId → businessProfileId, hiển thị thừa kế"
+      - "Kiểm quyền UI: ẩn nút sửa khi không có quyền"
+    acceptance:
+      - "Form MST bắt buộc — submit không được khi trống"
+      - "CRUD pháp nhân hoạt động (tạo, sửa, danh sách)"
+      - "OrgUnit hiển thị hồ sơ thừa kế từ cha khi không gắn riêng"
+      - "Lint + build xanh"
+    gate: none
+
+  - id: 04-test
+    name: Test case + autotest
+    owner: quality-control
+    skill: minipower-test-strategy
+    inputs:
+      - "docs/business-profile/bpf-core/ac.md (BPF-AC-001…011)"
+      - "Output bước 02, 03"
+    outputs:
+      - "docs/business-profile/bpf-core/tc.md"
+      - "autotest/sample/tests/api/bpf-*.spec.ts (API test)"
+    acceptance:
+      - "TC trỏ đúng AC, đủ happy/negative/validation"
+      - "Autotest API chạy xanh cho 11 endpoint"
+    gate: none
+
+  - id: 05-review-backend
+    name: Review backend
+    owner: backend-developer
+    skill: minipower-review-backend-developer-dotnet
+    inputs:
+      - "Diff bước 02"
+      - "docs/business-profile/bpf-core/ac.md"
+    acceptance:
+      - "Không rủi ro production"
+      - "`dotnet test` xanh toàn bộ"
+    gate: review
+
+  - id: 06-review-frontend
+    name: Review frontend
+    owner: frontend-developer
+    skill: minipower-review-frontend-developer-react
+    inputs:
+      - "Diff bước 03"
+      - "docs/business-profile/bpf-core/ac.md"
+    acceptance:
+      - "Không rủi ro, convention đúng"
+      - "Lint + build xanh"
+    gate: review

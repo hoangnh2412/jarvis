@@ -15,4 +15,7 @@ public sealed record ImportExportFieldSchema(
     string? Regex,
     bool IsNumeric);
 
-public sealed record RegisteredImportExportEntity(string Key, Type RowType, string DisplayName);
+/// <summary>
+/// Đăng ký EntityKey — <see cref="ClrType"/> trỏ entity trong EF model để GetFields.
+/// </summary>
+public sealed record RegisteredImportExportEntity(string Key, string DisplayName, Type ClrType);

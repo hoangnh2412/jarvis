@@ -1,7 +1,10 @@
+using Platform.DDD.Domain.Shared.Enums;
+
 namespace Platform.DDD.Domain.Services;
 
 /// <summary>
-/// Xác định working org + tenant theo header <c>X-Org-Id</c> / <c>X-Tenant-Id</c> và quy tắc platform.
+/// Xác định working org + tenant của request: phiên App lấy từ token, đổi bằng header <c>X-Tenant-Id</c> / <c>X-Org-Id</c>
+/// theo ADR 2026-11-19 realm-scope-lock D2.
 /// </summary>
 public interface IRequestScopeResolver
 {
@@ -10,9 +13,23 @@ public interface IRequestScopeResolver
 
 public readonly record struct RequestScopeResolution(Guid? OrgId, Guid? TenantId, bool IsForbidden)
 {
-    public static RequestScopeResolution Forbidden => new(null, null, true);
+    /// <summary>Mã lỗi khi <see cref="IsForbidden"/> (họ <c>970xx</c>).</summary>
+    public string? ErrorCode { get; init; }
 
-    public static RequestScopeResolution Allowed(Guid orgId, Guid tenantId) => new(orgId, tenantId, false);
+    /// <summary>HTTP status khi <see cref="IsForbidden"/>.</summary>
+    public int StatusCode { get; init; }
+
+    /// <summary>Request chỉ được đọc (phiên khoá ghi hoặc đích đổi sang đang khoá ghi).</summary>
+    public bool IsReadOnly { get; init; }
+
+    /// <summary>Sai phạm vi — một mã chung để không lộ tenant/org nào tồn tại.</summary>
+    public static RequestScopeResolution Forbidden => Denied(ScopeErrorCode.OutOfScope);
+
+    public static RequestScopeResolution Denied(string errorCode, int statusCode = 403) =>
+        new(null, null, true) { ErrorCode = errorCode, StatusCode = statusCode };
+
+    public static RequestScopeResolution Allowed(Guid orgId, Guid tenantId, bool isReadOnly = false) =>
+        new(orgId, tenantId, false) { IsReadOnly = isReadOnly };
 
     public static RequestScopeResolution Empty => new(null, null, false);
 

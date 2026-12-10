@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Platform.Modules.Notifications\Platform.Modules.Notifications.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Authentication\Platform.Authentication.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.DDD.Application.Contracts\Platform.DDD.Application.Contracts.csproj" />
     <PackageReference Include="Asp.Versioning.Mvc" Version="8.1.0" />
   </ItemGroup>

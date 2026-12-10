@@ -106,7 +106,7 @@ public class ExportCaseTests
                     "Customers"),
                 CancellationToken.None));
 
-        Assert.Equal(EngineMessages.MappingsRequired, ex.Message);
+        Assert.Equal(EngineMessages.MappingsRequired, ex.SystemMessage);
     }
 
     /// <summary>
@@ -132,7 +132,7 @@ public class ExportCaseTests
                     "Customers"),
                 CancellationToken.None));
 
-        Assert.Equal(EngineMessages.FieldNameUnique, ex.Message);
+        Assert.Equal(EngineMessages.FieldNameUnique, ex.SystemMessage);
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ public class ExportCaseTests
                     "Customers"),
                 CancellationToken.None));
 
-        Assert.Equal(EngineMessages.ColumnNameUnique, ex.Message);
+        Assert.Equal(EngineMessages.ColumnNameUnique, ex.SystemMessage);
     }
 
     /// <summary>

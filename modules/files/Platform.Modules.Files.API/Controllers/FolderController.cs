@@ -1,8 +1,7 @@
 using Asp.Versioning;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Platform.Modules.Files;
 using Platform.Modules.Files.Services;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.Files.API.Controllers;
 
@@ -10,7 +9,7 @@ namespace Platform.Modules.Files.API.Controllers;
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/files")]
-public sealed class FolderController(IFileManager fileManager) : ControllerBase
+public sealed class FolderController(IFileManager fileManager) : AppApiControllerBase
 {
     [HttpGet("tree")]
     public async Task<IActionResult> GetTreeAsync(
@@ -18,16 +17,7 @@ public sealed class FolderController(IFileManager fileManager) : ControllerBase
         [FromQuery] string? rootPath,
         CancellationToken cancellationToken)
     {
-        try
-        {
-            var tree = await fileManager.GetTreeAsync(bucket, rootPath, cancellationToken);
-            return Ok(tree);
-        }
-        catch (NotSupportedException ex)
-        {
-            return StatusCode(
-                StatusCodes.Status501NotImplemented,
-                new { code = FileErrorCode.TreeNotSupported, message = ex.Message });
-        }
+        var tree = await fileManager.GetTreeAsync(bucket, rootPath, cancellationToken);
+        return Ok(tree);
     }
 }

@@ -73,6 +73,12 @@
     <ProjectReference Include="..\modules\orgs\Platform.Orgs\Platform.Orgs.csproj" />
     <ProjectReference Include="..\modules\orgs\Platform.Orgs.EntityFramework\Platform.Orgs.EntityFramework.csproj" />
     <ProjectReference Include="..\modules\orgs\Platform.Orgs.Api\Platform.Orgs.Api.csproj" />
+    <ProjectReference Include="..\modules\tenants\Platform.Tenants\Platform.Tenants.csproj" />
+    <ProjectReference Include="..\modules\tenants\Platform.Tenants.EntityFramework\Platform.Tenants.EntityFramework.csproj" />
+    <ProjectReference Include="..\modules\tenants\Platform.Tenants.Api\Platform.Tenants.Api.csproj" />
+    <ProjectReference Include="..\modules\businessprofile\Platform.Modules.OrgProfile\Platform.Modules.OrgProfile.csproj" />
+    <ProjectReference Include="..\modules\businessprofile\Platform.Modules.OrgProfile.EntityFramework\Platform.Modules.OrgProfile.EntityFramework.csproj" />
+    <ProjectReference Include="..\modules\businessprofile\Platform.Modules.OrgProfile.Api\Platform.Modules.OrgProfile.Api.csproj" />
     <ProjectReference Include="..\modules\settings\Platform.Modules.Setting\Platform.Modules.Setting.csproj" />
     <ProjectReference Include="..\modules\settings\Platform.Modules.Setting.API\Platform.Modules.Setting.API.csproj" />
     <ProjectReference Include="..\modules\settings\Platform.Modules.Setting.EntityFramework\Platform.Modules.Setting.EntityFramework.csproj" />
@@ -91,6 +97,13 @@
     <ProjectReference Include="..\frameworks\Platform.ImportExport.MiniExcel\Platform.ImportExport.MiniExcel.csproj" />
     <ProjectReference Include="..\frameworks\Platform.Host\Platform.Host.csproj" />
     <ProjectReference Include="..\frameworks\Platform.Host.Postgresql\Platform.Host.Postgresql.csproj" />
+    <ProjectReference Include="..\modules\catalog\Platform.Catalog\Platform.Catalog.csproj" />
+    <ProjectReference Include="..\modules\catalog\Platform.Catalog.Contracts\Platform.Catalog.Contracts.csproj" />
+    <ProjectReference Include="..\modules\catalog\Platform.Catalog.EntityFramework\Platform.Catalog.EntityFramework.csproj" />
+    <ProjectReference Include="..\modules\catalog\Platform.Catalog.Api\Platform.Catalog.Api.csproj" />
+    <ProjectReference Include="..\modules\numbering\Platform.Numbering\Platform.Numbering.csproj" />
+    <ProjectReference Include="..\modules\numbering\Platform.Numbering.EntityFramework\Platform.Numbering.EntityFramework.csproj" />
+    <ProjectReference Include="..\modules\numbering\Platform.Numbering.Api\Platform.Numbering.Api.csproj" />
   </ItemGroup>
 
   <Target Name="DebugEnsureNodeEnv" BeforeTargets="Build" Condition="'$(Configuration)' == 'Debug' And !Exists('$(SpaRoot)node_modules') And '$(SkipFrontendBuild)' != 'true'">

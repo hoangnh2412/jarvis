@@ -1,35 +1,45 @@
 import type { AxiosError, InternalAxiosRequestConfig } from 'axios'
-import { accountHttp, configurePlatformHttp, platformHttp } from '@platform/core'
+import { accountHttp, configurePlatformHttp, platformHttp, toHttpError } from '@platform/core'
 import { clearAccessToken, getAccessToken, isAccessTokenExpired } from './accessToken'
-import { isPublicLoginPath, SAMPLE_APP_LOGIN_PATH } from './loginPaths'
+import { isPublicLoginPath } from './loginPaths'
+import { currentAccessRealm } from './realm'
+import { loginPathForShell } from '../routing/shellPaths'
 import { refreshAccessToken } from './refreshAccessToken'
 
 let configured = false
 
 type RetriableConfig = InternalAxiosRequestConfig & { __retried?: boolean }
 
-/** Gắn Bearer JWT và đổi token khi access token hết hạn. */
+/** Hết phiên: xoá token của realm đang mở (realm kia giữ nguyên) rồi về trang đăng nhập của chính realm đó. */
 function redirectToLogin() {
-  clearAccessToken()
+  const realm = currentAccessRealm()
+  clearAccessToken(realm)
   if (!isPublicLoginPath(window.location.pathname)) {
-    window.location.assign(SAMPLE_APP_LOGIN_PATH)
+    window.location.assign(loginPathForShell(realm))
   }
 }
 
+/** Chỉ realm App có refresh token; Platform hết hạn thì đăng nhập lại. */
+function refreshForCurrentRealm(): Promise<string | null> {
+  return currentAccessRealm() === 'app' ? refreshAccessToken() : Promise.resolve(null)
+}
+
+/** Gắn Bearer JWT của realm theo URL hiện tại và đổi token App khi access token hết hạn. */
 export function setupSampleAccountAuth() {
   if (configured) return
   configured = true
 
   configurePlatformHttp({
-    tryRefresh: refreshAccessToken,
+    tryRefresh: refreshForCurrentRealm,
     onUnauthorized: redirectToLogin,
   })
 
   for (const instance of [platformHttp, accountHttp]) {
     instance.interceptors.request.use(async (config) => {
-      let token = getAccessToken()
-      if (token && isAccessTokenExpired(token)) {
-        token = (await refreshAccessToken()) ?? null
+      const realm = currentAccessRealm()
+      let token = getAccessToken(realm)
+      if (token && realm === 'app' && isAccessTokenExpired(token)) {
+        token = await refreshAccessToken()
       }
       if (token) {
         config.headers.Authorization = `Bearer ${token}`
@@ -48,10 +58,10 @@ export function setupSampleAccountAuth() {
         }
 
         config.__retried = true
-        const nextToken = await refreshAccessToken()
+        const nextToken = await refreshForCurrentRealm()
         if (!nextToken) {
           redirectToLogin()
-          return Promise.reject(error.response?.data ?? error)
+          return Promise.reject(await toHttpError(error))
         }
 
         config.headers.Authorization = `Bearer ${nextToken}`

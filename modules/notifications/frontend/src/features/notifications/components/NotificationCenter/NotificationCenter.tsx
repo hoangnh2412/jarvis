@@ -1,4 +1,4 @@
-import { Button, notify } from '@platform/core'
+import { Button, getErrorMessage, notify } from '@platform/core'
 import {
   Bell,
   BellOff,
@@ -164,7 +164,7 @@ function NotificationCenterView({
     try {
       await action()
     } catch (error) {
-      notify.error(error instanceof Error ? error.message : message)
+      notify.error(getErrorMessage(error, message))
     }
   }
 

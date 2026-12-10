@@ -9,7 +9,7 @@ namespace Platform.Orgs.Api.Extensions;
 /// <summary>Đăng ký HTTP API catalog Org (opt-in).</summary>
 public static class PlatformOrgsApiExtensions
 {
-    /// <summary>Expose <see cref="OrgController"/> tại <c>api/v{version}/orgs</c>.</summary>
+    /// <summary>Expose <see cref="PlatformOrgController"/> và <see cref="AppOrgController"/>.</summary>
     public static PlatformOrgsBuilder<TOrg, TTenant> UseHttpApi<TOrg, TTenant>(
         this PlatformOrgsBuilder<TOrg, TTenant> builder)
         where TOrg : class, IOrgManagementEntity
@@ -19,7 +19,7 @@ public static class PlatformOrgsApiExtensions
 
         builder.HostBuilder.Services
             .AddControllers()
-            .AddApplicationPart(typeof(OrgController).Assembly);
+            .AddApplicationPart(typeof(PlatformOrgController).Assembly);
 
         return builder;
     }

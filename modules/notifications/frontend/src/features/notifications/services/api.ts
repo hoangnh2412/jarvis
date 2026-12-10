@@ -1,3 +1,4 @@
+import { fetchOrThrow } from '@platform/core'
 import {
   getNotificationAuthHeaders,
   notificationApiBase,
@@ -10,9 +11,6 @@ import type {
 
 type ApiEnvelope<T> = {
   data?: T
-  message?: string
-  title?: string
-  error?: { message?: string; systemMessage?: string }
 }
 
 const readStatusByFilter: Record<NotificationFilter, 'All' | 'Unread'> = {
@@ -21,7 +19,7 @@ const readStatusByFilter: Record<NotificationFilter, 'All' | 'Unread'> = {
 }
 
 async function request<T>(path = '', init?: RequestInit): Promise<T> {
-  const response = await fetch(`${notificationApiBase}${path}`, {
+  const response = await fetchOrThrow(`${notificationApiBase}${path}`, {
     ...init,
     headers: {
       Accept: 'application/json',
@@ -30,6 +28,7 @@ async function request<T>(path = '', init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   })
+
   const text = await response.text()
   let payload: ApiEnvelope<T> | T | string | null = null
 
@@ -39,21 +38,6 @@ async function request<T>(path = '', init?: RequestInit): Promise<T> {
     } catch {
       payload = text
     }
-  }
-
-  if (!response.ok) {
-    const envelope =
-      payload && typeof payload === 'object'
-        ? (payload as ApiEnvelope<T>)
-        : undefined
-    throw new Error(
-      envelope?.error?.message ||
-        envelope?.error?.systemMessage ||
-        envelope?.message ||
-        envelope?.title ||
-        (typeof payload === 'string' ? payload : '') ||
-        `Không thể tải thông báo (HTTP ${response.status}).`,
-    )
   }
 
   if (

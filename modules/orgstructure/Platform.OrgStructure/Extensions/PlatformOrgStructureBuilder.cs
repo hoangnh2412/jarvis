@@ -2,11 +2,9 @@ using Microsoft.Extensions.Hosting;
 
 namespace Platform.OrgStructure.Extensions;
 
-public sealed class PlatformOrgStructureBuilder<TUnit, TLegalEntity, TJobTitle, TPosition>
+public sealed class PlatformOrgStructureBuilder<TUnit, TLegalEntity>
     where TUnit : class, IOrganizationalUnitEntity
     where TLegalEntity : class, ILegalEntityEntity
-    where TJobTitle : class, IJobTitleEntity
-    where TPosition : class, IPositionEntity
 {
     internal PlatformOrgStructureBuilder(IHostApplicationBuilder hostBuilder)
     {

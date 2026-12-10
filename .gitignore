@@ -315,3 +315,6 @@ modules/notifications/frontend/.env.local
 .minipower/
 .vscode/
 .claude/
+
+# Minipower — agent persona (symlink về factory, dữ liệu theo máy)
+.agents/

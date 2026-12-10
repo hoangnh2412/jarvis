@@ -71,7 +71,7 @@ public class TemplateServiceTests
         var ex = await Assert.ThrowsAsync<InvalidTemplateException>(() =>
             sut.CreateAsync(CreateRequest(content: [])));
 
-        Assert.Equal(EngineMessages.TemplateContentRequired, ex.Message);
+        Assert.Equal(EngineMessages.TemplateContentRequired, ex.SystemMessage);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class TemplateServiceTests
         var ex = await Assert.ThrowsAsync<InvalidTemplateException>(() =>
             sut.CreateAsync(CreateRequest(mappings: [])));
 
-        Assert.Equal(EngineMessages.MappingsRequired, ex.Message);
+        Assert.Equal(EngineMessages.MappingsRequired, ex.SystemMessage);
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class TemplateServiceTests
         var ex = await Assert.ThrowsAsync<InvalidTemplateException>(() =>
             sut.CreateAsync(CreateRequest(mappings: [], sheets: sheets)));
 
-        Assert.Equal(EngineMessages.SheetNameRequiredForMultiSheet, ex.Message);
+        Assert.Equal(EngineMessages.SheetNameRequiredForMultiSheet, ex.SystemMessage);
     }
 
     [Fact]

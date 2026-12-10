@@ -5,32 +5,13 @@ public sealed record IdentityInstallRequest(
     string Password,
     string? DisplayName);
 
-public sealed record IdentityInstallOutcome(
-    IdentityInstallStatus Status,
-    Guid? TenantId,
-    Guid? UserId,
-    IReadOnlyList<string> Errors)
-{
-    public static IdentityInstallOutcome Created(Guid userId) =>
-        new(IdentityInstallStatus.Created, null, userId, []);
-
-    public static IdentityInstallOutcome AlreadyInstalled() =>
-        new(IdentityInstallStatus.AlreadyInstalled, null, null, []);
-
-    public static IdentityInstallOutcome InvalidPassword(IReadOnlyList<string> errors) =>
-        new(IdentityInstallStatus.InvalidPassword, null, null, errors);
-}
-
-public enum IdentityInstallStatus
-{
-    Created,
-    AlreadyInstalled,
-    InvalidPassword,
-}
-
 public interface ISystemInstallService
 {
-    Task<IdentityInstallOutcome> InstallAsync(
+    /// <summary>
+    /// Cài đặt hệ thống: tạo user root nền tảng, trả id user. Thiếu tên / mật khẩu ⇒ <c>BadRequestException</c>;
+    /// đã cài ⇒ <c>ConflictException</c>; mật khẩu không đạt chính sách ⇒ <c>BadRequestException</c> kèm danh sách lỗi ở <c>Content</c>.
+    /// </summary>
+    Task<Guid> InstallAsync(
         IdentityInstallRequest request,
         CancellationToken cancellationToken = default);
 }

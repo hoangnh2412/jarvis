@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Platform.Authentication;
 using Platform.DDD.Domain.Services;
 using Platform.Multitenancy;
+using Sample.Services;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
@@ -18,7 +20,7 @@ namespace Sample.Controllers;
 [ApiVersion("1.0")]
 [ApiVersion("2.0")]
 [Route("api/v{version:apiVersion}/tests/current-user-tenant")]
-public class CurrentUserTenantTestController : ControllerBase
+public class CurrentUserTenantTestController : AppApiControllerBase
 {
     /// <summary>
     /// Snapshot: user profile + tenant id (R2) + tenant profile (store) — không qua facade.
@@ -76,8 +78,7 @@ public class CurrentUserTenantTestController : ControllerBase
         [FromQuery] Guid workingTenantId,
         CancellationToken cancellationToken)
     {
-        if (workingTenantId == Guid.Empty)
-            return BadRequest("workingTenantId is required (non-empty Guid).");
+        SampleRequestGuard.RequireWorkingTenantId(workingTenantId);
 
         var userBefore = await currentUser.GetAsync(cancellationToken).ConfigureAwait(false);
         var tenantIdBefore = await currentTenant.GetIdAsync(cancellationToken).ConfigureAwait(false);

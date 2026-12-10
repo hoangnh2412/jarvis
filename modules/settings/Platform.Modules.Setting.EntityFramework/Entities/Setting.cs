@@ -34,4 +34,7 @@ public class Setting : BaseEntity<Guid>, ISettingEntity
 
     /// <summary>True nếu không cho sửa/xóa giá trị.</summary>
     public bool IsReadOnly { get; set; }
+
+    /// <summary>Org sở hữu giá trị. Null = tenant-level hoặc platform-level.</summary>
+    public Guid? OrgId { get; set; }
 }

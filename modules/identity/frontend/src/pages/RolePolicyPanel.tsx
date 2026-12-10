@@ -32,7 +32,7 @@ export function RolePolicyPanel({
   const [search, setSearch] = useState('')
 
   const policiesQuery = useQuery({
-    queryKey: identityQueryKeys.authorizationPolicies,
+    queryKey: identityQueryKeys.authorizationPolicies(),
     queryFn: listAuthorizationPolicies,
     enabled,
   })

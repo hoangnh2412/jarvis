@@ -1,3 +1,5 @@
+using Platform.DDD.Domain.Shared.Enums;
+
 namespace Platform.Orgs.Abstractions;
 
 /// <summary>
@@ -13,7 +15,13 @@ public sealed class OrgDescriptor
 
     public string Name { get; init; } = string.Empty;
 
-    public bool IsActive { get; init; }
+    /// <summary>Mức khoá của riêng org.</summary>
+    public CatalogLockLevel LockLevel { get; init; }
+
+    /// <summary>
+    /// Mức khoá thật (chỉ đọc) = mức cao nhất trên chuỗi tenant gốc … tenant, org gốc … org (ADR 2026-11-19 D4).
+    /// </summary>
+    public CatalogLockLevel EffectiveLockLevel { get; init; }
 
     public Guid? ParentId { get; init; }
 }

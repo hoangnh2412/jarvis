@@ -4,9 +4,8 @@ import {
   ArrowUp,
   ArrowUpDown,
   Eye,
+  Lock,
   Pencil,
-  Power,
-  Trash2,
   X,
 } from 'lucide-react'
 import { Button } from 'primereact/button'
@@ -14,22 +13,26 @@ import { DataTable } from 'primereact/datatable'
 import { InputText } from 'primereact/inputtext'
 import { ProgressSpinner } from 'primereact/progressspinner'
 import { Select } from 'primereact/select'
+import { RowActions, type RowActionItem } from '../../../../common/RowActions'
+import { getTenantMessages, type TenantLocale } from '../../localization'
 import {
-  TENANT_STATUS_OPTIONS,
+  TENANT_LOCK_LEVEL,
+  TENANT_LOCK_LEVEL_OPTIONS,
   type Tenant,
-  type TenantStatusValue,
+  type TenantLockLevelValue,
 } from '../../types'
-import { TenantStatusBadge } from '../TenantStatusBadge'
+import { TenantLockBadge } from '../TenantLockBadge'
 import { btnTextClass } from '../fieldStyles'
 
 export type TenantTableProps = {
   items: Tenant[]
   loading?: boolean
   emptyMessage?: string
+  locale?: TenantLocale
   onView?: (tenant: Tenant) => void
   onEdit?: (tenant: Tenant) => void
-  onDelete?: (tenant: Tenant) => void
-  onToggleStatus?: (tenant: Tenant) => void
+  /** Chọn mức khoá mới cho tenant — page mở ConfirmDialog. Không truyền thì ẩn thao tác. */
+  onChangeLock?: (tenant: Tenant, level: TenantLockLevelValue) => void
   className?: string
 }
 
@@ -45,16 +48,11 @@ const filterInputClass =
 const filterSelectTriggerClass =
   'mt-1.5 flex h-9 w-full min-w-[8rem] items-center justify-between gap-1 rounded-lg border border-solid border-slate-200 bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-slate-800 shadow-sm outline-none transition hover:border-slate-300 focus-visible:border-teal-600 focus-visible:ring-2 focus-visible:ring-teal-600/20'
 
-const statusFilterOptions: Array<{
-  label: string
-  value: TenantStatusValue | ''
-}> = [
-  { label: 'Tất cả', value: '' },
-  ...TENANT_STATUS_OPTIONS.map((o) => ({
-    label: o.label,
-    value: o.value,
-  })),
-]
+const LOCK_LEVEL_VALUES = TENANT_LOCK_LEVEL_OPTIONS.map((o) => o.value)
+
+function isLockLevel(value: unknown): value is TenantLockLevelValue {
+  return LOCK_LEVEL_VALUES.some((level) => level === value)
+}
 
 function TextColumnFilter({ value, onChange, onClear }: FilterSlot) {
   const text = value == null ? '' : String(value)
@@ -84,18 +82,22 @@ function TextColumnFilter({ value, onChange, onClear }: FilterSlot) {
   )
 }
 
-function StatusColumnFilter({ value, onChange, onClear }: FilterSlot) {
+function LockColumnFilter({
+  value,
+  onChange,
+  onClear,
+  options,
+}: FilterSlot & {
+  options: Array<{ label: string; value: TenantLockLevelValue | '' }>
+}) {
   const [open, setOpen] = useState(false)
-  const selected =
-    value === 0 || value === 1 || value === '0' || value === '1'
-      ? (Number(value) as TenantStatusValue)
-      : ''
+  const selected = isLockLevel(value) ? value : ''
 
   return (
     <Select.Root
-      value={selected === '' ? '' : selected}
+      value={selected}
       open={open}
-      options={statusFilterOptions}
+      options={options}
       optionLabel="label"
       optionValue="value"
       onOpenChange={(e: { value: boolean }) => setOpen(e.value)}
@@ -105,7 +107,7 @@ function StatusColumnFilter({ value, onChange, onClear }: FilterSlot) {
           onClear?.(e)
           return
         }
-        onChange(e, Number(next), 'equals')
+        onChange(e, next, 'equals')
       }}
     >
       <Select.Trigger type="button" className={filterSelectTriggerClass}>
@@ -116,7 +118,7 @@ function StatusColumnFilter({ value, onChange, onClear }: FilterSlot) {
         <Select.Positioner className="z-[200]">
           <Select.Popup className="min-w-[var(--px-positioner-anchor-width)] overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
             <Select.List className="m-0 list-none p-0 outline-none">
-              {statusFilterOptions.map((option, index) => (
+              {options.map((option, index) => (
                 <Select.Option
                   key={String(option.value)}
                   index={index}
@@ -185,12 +187,24 @@ export const TenantTable = memo(function TenantTable({
   items,
   loading = false,
   emptyMessage = 'Không có dữ liệu',
+  locale = 'vi',
   onView,
   onEdit,
-  onDelete,
-  onToggleStatus,
+  onChangeLock,
   className = '',
 }: TenantTableProps) {
+  const lockMessages = getTenantMessages(locale).lock
+  const lockFilterOptions: Array<{
+    label: string
+    value: TenantLockLevelValue | ''
+  }> = [
+    { label: lockMessages.filterAll, value: '' },
+    ...LOCK_LEVEL_VALUES.map((level) => ({
+      label: lockMessages.levels[level],
+      value: level,
+    })),
+  ]
+
   return (
     <DataTable.Root
       data={items}
@@ -220,13 +234,11 @@ export const TenantTable = memo(function TenantTable({
                 </DataTable.Filter>
               </HeaderWithFilter>
 
-              <HeaderWithFilter label="Trạng thái" sortField="status">
-                <DataTable.Filter
-                  field="status"
-                  display="row"
-                  dataType="numeric"
-                >
-                  {(ctx: FilterSlot) => <StatusColumnFilter {...ctx} />}
+              <HeaderWithFilter label={lockMessages.column} sortField="lockLevel">
+                <DataTable.Filter field="lockLevel" display="row" dataType="text">
+                  {(ctx: FilterSlot) => (
+                    <LockColumnFilter {...ctx} options={lockFilterOptions} />
+                  )}
                 </DataTable.Filter>
               </HeaderWithFilter>
 
@@ -243,6 +255,17 @@ export const TenantTable = memo(function TenantTable({
           <DataTable.TBody>
             {({ item }) => {
               const tenant = item as Tenant
+              const lockActions: RowActionItem[] = onChangeLock
+                ? LOCK_LEVEL_VALUES.filter((level) => level !== tenant.lockLevel).map(
+                    (level) => ({
+                      id: `lock-${level}`,
+                      label: lockMessages.actions[level],
+                      icon: Lock,
+                      danger: level === TENANT_LOCK_LEVEL.readWrite,
+                      onClick: () => onChangeLock(tenant, level),
+                    }),
+                  )
+                : []
               return (
                 <DataTable.Row className="border-b border-line/80 transition-colors last:border-b-0 hover:bg-teal-50/30">
                   <DataTable.Cell className="px-4 py-3">
@@ -254,7 +277,11 @@ export const TenantTable = memo(function TenantTable({
                     {tenant.name}
                   </DataTable.Cell>
                   <DataTable.Cell className="px-4 py-3">
-                    <TenantStatusBadge status={tenant.status} />
+                    <TenantLockBadge
+                      lockLevel={tenant.lockLevel}
+                      effectiveLockLevel={tenant.effectiveLockLevel}
+                      locale={locale}
+                    />
                   </DataTable.Cell>
                   <DataTable.Cell className="px-4 py-3 text-mute">
                     {tenant.parentId ? (
@@ -289,28 +316,11 @@ export const TenantTable = memo(function TenantTable({
                           <Pencil className="size-4" />
                         </Button>
                       ) : null}
-                      {onToggleStatus ? (
-                        <Button
-                          type="button"
-                          unstyled
-                          className={btnTextClass}
-                          aria-label="Đổi trạng thái"
-                          onClick={() => onToggleStatus(tenant)}
-                        >
-                          <Power className="size-4" />
-                        </Button>
-                      ) : null}
-                      {onDelete ? (
-                        <Button
-                          type="button"
-                          unstyled
-                          className={`${btnTextClass} !text-red-600 hover:!bg-red-50`}
-                          aria-label="Xoá"
-                          onClick={() => onDelete(tenant)}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      ) : null}
+                      <RowActions
+                        actions={lockActions}
+                        ariaLabel={lockMessages.change}
+                        triggerIcon={<Lock className="size-4" />}
+                      />
                     </div>
                   </DataTable.Cell>
                 </DataTable.Row>

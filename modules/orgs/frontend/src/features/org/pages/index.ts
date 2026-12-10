@@ -5,4 +5,5 @@ export type {
   OrgListPageProps,
   OrgListPageContentContext,
   OrgListQuery,
+  OrgPendingLock,
 } from './OrgList'

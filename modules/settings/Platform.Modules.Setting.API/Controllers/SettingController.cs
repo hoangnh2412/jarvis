@@ -1,19 +1,22 @@
 using Asp.Versioning;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Modules.Setting.API.Models;
+using Platform.Modules.Setting.Authorization;
 using Platform.Modules.Setting.Services;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.Setting.API.Controllers;
 
 /// <summary>
-/// HTTP API chuẩn cho Setting metadata (Library) và giá trị đã persist.
-/// Đăng ký qua <c>AddCoreSetting(...).UseHttpApi()</c> — không kèm Authorize (host nội bộ tự bảo vệ nếu cần).
-/// Tenant do <c>ICurrentTenant&lt;TTenant&gt;</c> của host (middleware / R2) thiết lập trước khi vào action.
+/// HTTP API chuẩn cho Setting metadata (Library) và giá trị đã persist — phạm vi Tenant.
+/// Quyền: <c>Tenant.Setting.View</c> (đọc), <c>Tenant.Setting.Manage</c> (ghi) — SET-BR-016.
 /// </summary>
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/settings")]
+[Authorize(Policy = TenantSettingPermissions.View)]
 [ApiController]
-public sealed class SettingController(ISettingManager settingManager) : ControllerBase
+public sealed class SettingController(ISettingManager settingManager) : AppApiControllerBase
 {
     /// <summary>Danh sách nhóm cấu hình (menu / tab).</summary>
     [HttpGet("groups")]
@@ -29,31 +32,26 @@ public sealed class SettingController(ISettingManager settingManager) : Controll
     /// </summary>
     [HttpGet("form")]
     public async Task<IActionResult> GetFormAsync(
-        [FromQuery] string group,
+        [FromQuery] string? group,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(group))
-            return BadRequest(new { message = "Query parameter 'group' is required." });
-
-        var form = await settingManager.GetFormAsync(group.Trim(), cancellationToken).ConfigureAwait(false);
+        var form = await settingManager.GetFormAsync(group, cancellationToken).ConfigureAwait(false);
         return Ok(form);
     }
 
     /// <summary>Giá trị đã lưu DB theo group (có thể rỗng nếu chưa persist).</summary>
     [HttpGet]
     public async Task<IActionResult> GetByGroupAsync(
-        [FromQuery] string group,
+        [FromQuery] string? group,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(group))
-            return BadRequest(new { message = "Query parameter 'group' is required." });
-
-        var settings = await settingManager.GetByGroupAsync(group.Trim(), cancellationToken).ConfigureAwait(false);
+        var settings = await settingManager.GetByGroupAsync(group, cancellationToken).ConfigureAwait(false);
         return Ok(settings);
     }
 
     /// <summary>Lưu cả form group trong một request (upsert tất cả key).</summary>
     [HttpPut("group/{group}")]
+    [Authorize(Policy = TenantSettingPermissions.Manage)]
     public async Task<IActionResult> SaveGroupAsync(
         string group,
         [FromBody] SettingGroupSaveRequest request,
@@ -71,12 +69,13 @@ public sealed class SettingController(ISettingManager settingManager) : Controll
         string key,
         CancellationToken cancellationToken)
     {
-        var setting = await settingManager.GetAsync(key, cancellationToken).ConfigureAwait(false);
-        return setting is null ? NotFound() : Ok(setting);
+        var setting = await settingManager.GetRequiredAsync(key, cancellationToken).ConfigureAwait(false);
+        return Ok(setting);
     }
 
     /// <summary>Tạo một row theo Key.</summary>
     [HttpPost("{key}")]
+    [Authorize(Policy = TenantSettingPermissions.Manage)]
     public async Task<IActionResult> CreateAsync(
         string key,
         [FromBody] SettingValueRequest? request,
@@ -88,6 +87,7 @@ public sealed class SettingController(ISettingManager settingManager) : Controll
 
     /// <summary>Cập nhật Value theo Key.</summary>
     [HttpPut("{key}")]
+    [Authorize(Policy = TenantSettingPermissions.Manage)]
     public async Task<IActionResult> UpdateAsync(
         string key,
         [FromBody] SettingValueRequest request,
@@ -99,6 +99,7 @@ public sealed class SettingController(ISettingManager settingManager) : Controll
 
     /// <summary>Xóa một setting theo Key.</summary>
     [HttpDelete("{key}")]
+    [Authorize(Policy = TenantSettingPermissions.Manage)]
     public async Task<IActionResult> DeleteAsync(
         string key,
         CancellationToken cancellationToken)

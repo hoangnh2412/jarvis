@@ -29,6 +29,9 @@ public sealed class RequestOrgUnitScopeService(
         if (!Guid.TryParse(unitIdRaw.Trim(), out var unitId) || unitId == Guid.Empty)
             throw new BadRequestException(OrgStructureErrorCode.InvalidInput, "X-Org-Unit-Id không hợp lệ.");
 
+        if (!Guid.TryParse(unitTypeRaw.Trim(), out var unitTypeCatalogItemId) || unitTypeCatalogItemId == Guid.Empty)
+            throw new BadRequestException(OrgStructureErrorCode.InvalidInput, "X-Org-Unit-Type không hợp lệ.");
+
         OrganizationalUnitDescriptor unit;
         try
         {
@@ -42,14 +45,13 @@ public sealed class RequestOrgUnitScopeService(
         if (unit.OrgId != currentOrg)
             throw new BadRequestException(OrgStructureErrorCode.InvalidInput, "Đơn vị không thuộc tổ chức hiện tại.");
 
-        var unitType = unitTypeRaw.Trim();
-        if (!string.Equals(unit.UnitType, unitType, StringComparison.Ordinal))
+        if (unit.UnitTypeCatalogItemId != unitTypeCatalogItemId)
             throw new BadRequestException(OrgStructureErrorCode.InvalidInput, "X-Org-Unit-Type không khớp đơn vị.");
 
         return new RequestOrgUnitScope
         {
             OrganizationalUnitId = unit.Id,
-            UnitType = unit.UnitType,
+            UnitTypeCatalogItemId = unit.UnitTypeCatalogItemId,
             Path = unit.Path,
         };
     }

@@ -5,35 +5,40 @@ using Platform.Authentication;
 using Platform.Authentication.Identity;
 using Platform.Authentication.Identity.Domain;
 using Platform.Authorization.EntityFramework.Persistence;
+using Platform.Authorization.Services;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.IdentityAdmin.Abstractions;
-using Platform.Authorization.EntityFramework.Persistence;
 using Platform.Modules.IdentityAdmin.Authorization;
 
 namespace Platform.Modules.IdentityAdmin.Services;
 
 public sealed class IdentityInstallService(
     IPlatformIdentityStore store,
-    UserManager<User> userManager,
-    RoleManager<Role> roleManager,
+    PlatformIdentityManagers platformIdentity,
     AuthorizationDataSeeder seeder,
+    OperandValidator operandValidator,
     SystemAuthorizationAligner aligner,
     IPasswordPolicyValidator passwordPolicy) : ISystemInstallService
 {
     public const string DisplayNameClaimType = IdentityClaimTypes.DisplayName;
 
-    public async Task<IdentityInstallOutcome> InstallAsync(IdentityInstallRequest request, CancellationToken cancellationToken = default)
+    public async Task<Guid> InstallAsync(IdentityInstallRequest request, CancellationToken cancellationToken = default)
     {
+        var missingInput = string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrWhiteSpace(request.Password);
+        if (missingInput)
+            throw new BadRequestException(IdentityAdminErrorCode.InstallInputRequired);
+
         var context = GetDb();
         await context.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
-        await seeder.SeedAsync(cancellationToken).ConfigureAwait(false);
+        await context.SeedAsync(seeder.BuildCatalog(), operandValidator, cancellationToken).ConfigureAwait(false);
 
         if (await context.Users.AnyAsync(cancellationToken).ConfigureAwait(false))
-            return IdentityInstallOutcome.AlreadyInstalled();
+            throw new ConflictException(IdentityAdminErrorCode.AlreadyInstalled);
 
         var password = await passwordPolicy.ValidateAsync(request.Password, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         if (!password.Succeeded)
-            return IdentityInstallOutcome.InvalidPassword(password.Errors);
+            throw InvalidPassword(password.Errors);
 
         var strategy = context.Database.CreateExecutionStrategy();
         try
@@ -44,7 +49,7 @@ public sealed class IdentityInstallService(
                     .ConfigureAwait(false);
 
                 if (await context.Users.AnyAsync(cancellationToken).ConfigureAwait(false))
-                    return IdentityInstallOutcome.AlreadyInstalled();
+                    throw new ConflictException(IdentityAdminErrorCode.AlreadyInstalled);
 
                 var user = new User
                 {
@@ -53,46 +58,41 @@ public sealed class IdentityInstallService(
                     TenantId = null,
                     OrgId = null,
                 };
-                var created = await userManager.CreateAsync(user, request.Password).ConfigureAwait(false);
+                var created = await platformIdentity.Users.CreateAsync(user, request.Password).ConfigureAwait(false);
                 if (!created.Succeeded)
                 {
-                    return IdentityInstallOutcome.InvalidPassword(created.Errors.Select(error => error.Description).ToArray());
+                    throw InvalidPassword(created.Errors.Select(error => error.Description).ToArray());
                 }
 
-                var adminRole = await roleManager.FindByNameAsync(SystemAuthorizationAligner.AdminRole).ConfigureAwait(false)
+                var adminRole = await platformIdentity.Roles.FindByNameAsync(SystemAuthorizationAligner.AdminRole).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("Thiếu role ADMIN sau seed.");
-                var adminAssigned = await userManager.AddToRoleAsync(user, adminRole.Name!).ConfigureAwait(false);
+                var adminAssigned = await platformIdentity.Users.AddToRoleAsync(user, adminRole.Name!).ConfigureAwait(false);
                 if (!adminAssigned.Succeeded)
                 {
-                    return IdentityInstallOutcome.InvalidPassword(adminAssigned.Errors.Select(error => error.Description).ToArray());
+                    throw InvalidPassword(adminAssigned.Errors.Select(error => error.Description).ToArray());
                 }
-
-                await userManager.AddClaimAsync(
-                    user,
-                    new Claim(PermissionCatalog.ClaimType, PlatformPermissions.TenantView)).ConfigureAwait(false);
-                await userManager.AddClaimAsync(
-                    user,
-                    new Claim(PermissionCatalog.ClaimType, PlatformPermissions.TenantManage)).ConfigureAwait(false);
-                await userManager.AddClaimAsync(
-                    user,
-                    new Claim(PermissionCatalog.ClaimType, PlatformPermissions.ShellAccess)).ConfigureAwait(false);
 
                 if (!string.IsNullOrWhiteSpace(request.DisplayName))
                 {
-                    await userManager.AddClaimAsync(user, new Claim(DisplayNameClaimType, request.DisplayName.Trim()))
+                    await platformIdentity.Users.AddClaimAsync(user, new Claim(DisplayNameClaimType, request.DisplayName.Trim()))
                         .ConfigureAwait(false);
                 }
 
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 await aligner.AlignAsync(cancellationToken).ConfigureAwait(false);
-                return IdentityInstallOutcome.Created(user.Id);
+                return user.Id;
             }).ConfigureAwait(false);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
-            return IdentityInstallOutcome.AlreadyInstalled();
+            // Hai request cài đặt cùng lúc: bản ghi user đã có ⇒ coi là đã cài.
+            throw new ConflictException(IdentityAdminErrorCode.AlreadyInstalled, innerException: ex);
         }
     }
+
+    /// <summary>Danh sách lỗi chính sách mật khẩu đi ở <c>data</c> của envelope lỗi.</summary>
+    private static BadRequestException InvalidPassword(IReadOnlyList<string> errors) =>
+        new(IdentityAdminErrorCode.InstallPasswordInvalid) { Content = errors };
 
     private IdentityDbContextBase GetDb() => store.DbContext;
 }

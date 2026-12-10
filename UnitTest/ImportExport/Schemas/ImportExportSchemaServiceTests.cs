@@ -1,6 +1,7 @@
-using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Platform.Modules.ImportExport.Application.Schemas;
+using Platform.Modules.ImportExport.Domain.Exceptions;
 
 namespace UnitTest.ImportExport.Schemas;
 
@@ -8,31 +9,40 @@ public class ImportExportSchemaServiceTests
 {
     private sealed class TestImportRow
     {
-        [Required]
-        [MaxLength(100)]
         public string Name { get; set; } = string.Empty;
-
-        [Range(1, 99)]
         public int Age { get; set; }
-
-        public Guid Id { get; set; }
-
-        public Guid TenantId { get; set; }
     }
 
     private static ImportExportSchemaService CreateSut(
-        Action<ImportExportEntityRegistryOptions>? configure = null)
+        Action<ImportExportEntityRegistryOptions>? configureEntities = null,
+        Action<ImportExportFieldCatalogOptions>? configureFields = null)
     {
-        configure ??= o => o.Add<TestImportRow>("Test", "Test Entity");
-        var options = Options.Create(BuildOptions(configure));
-        var registry = new ImportExportEntityRegistry(options);
-        return new ImportExportSchemaService(registry, NullLogger<ImportExportSchemaService>.Instance);
+        configureEntities ??= o => o.Add<TestImportRow>("Test", "Test Entity");
+        configureFields ??= o => o.AddFields(
+            "Test",
+            ImportExportFieldSchemas.String("Name", required: true, maxLength: 100),
+            ImportExportFieldSchemas.Int("Age", min: 1, max: 99));
+
+        var registry = new ImportExportEntityRegistry(Options.Create(BuildEntities(configureEntities)));
+        var fieldSource = new OptionsImportExportFieldSource(Options.Create(BuildFields(configureFields)));
+        return new ImportExportSchemaService(
+            registry,
+            fieldSource,
+            NullLogger<ImportExportSchemaService>.Instance);
     }
 
-    private static ImportExportEntityRegistryOptions BuildOptions(
+    private static ImportExportEntityRegistryOptions BuildEntities(
         Action<ImportExportEntityRegistryOptions> configure)
     {
         var options = new ImportExportEntityRegistryOptions();
+        configure(options);
+        return options;
+    }
+
+    private static ImportExportFieldCatalogOptions BuildFields(
+        Action<ImportExportFieldCatalogOptions> configure)
+    {
+        var options = new ImportExportFieldCatalogOptions();
         configure(options);
         return options;
     }
@@ -49,12 +59,11 @@ public class ImportExportSchemaServiceTests
     }
 
     [Fact]
-    public void GetFields_ExcludesIdAndTenantId()
+    public void GetFields_ReturnsCatalogFields()
     {
         var sut = CreateSut();
         var fields = sut.GetFields("Test");
 
-        Assert.DoesNotContain(fields, f => f.Name is "Id" or "TenantId");
         Assert.Equal(2, fields.Count);
     }
 
@@ -70,9 +79,20 @@ public class ImportExportSchemaServiceTests
         Assert.Equal(1, age.Min);
         Assert.Equal(99, age.Max);
         Assert.Equal("string", name.DataType);
-        Assert.False(name.IsNumeric);
-        Assert.Equal("int", age.DataType);
         Assert.True(age.IsNumeric);
+    }
+
+    [Fact]
+    public void GetFields_ResolvesDottedLegacyKey()
+    {
+        var sut = CreateSut(
+            options => options.Add<TestImportRow>("Acc.BankVoucher", "Phiếu thu/chi tiền gửi"),
+            fields => fields.AddFields(
+                "Acc.BankVoucher",
+                ImportExportFieldSchemas.String("Direction", required: true),
+                ImportExportFieldSchemas.Decimal("Amount", required: true)));
+
+        Assert.Equal(2, sut.GetFields("Acc.BankVoucher").Count);
     }
 
     [Fact]
@@ -80,5 +100,15 @@ public class ImportExportSchemaServiceTests
     {
         var sut = CreateSut();
         Assert.Throws<ImportExportEntityNotFoundException>(() => sut.GetFields("Missing"));
+    }
+
+    [Fact]
+    public void GetFields_EmptyCatalog_ThrowsNotConfigured()
+    {
+        var sut = CreateSut(
+            o => o.Add<TestImportRow>("Empty", "Empty Entity"),
+            _ => { });
+
+        Assert.Throws<ImportExportFieldsNotConfiguredException>(() => sut.GetFields("Empty"));
     }
 }

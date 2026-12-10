@@ -1,5 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
 import { API_KEY, API_KEY_HEADER, BASE_URL, normalizeApiBaseUrl } from './constants'
+import { toHttpError } from './httpError'
 
 export type PlatformHttpConfig = {
   baseURL?: string
@@ -97,11 +98,7 @@ instance.interceptors.response.use(
     if (error?.response?.status === 401) {
       runtime.onUnauthorized?.()
     }
-    const normalizeError = error?.response?.data ?? {
-      Status: error?.response?.status ?? 0,
-      Message: 'Không thể kết nối tới máy chủ',
-    }
-    return Promise.reject(normalizeError)
+    return Promise.reject(await toHttpError(error))
   },
 )
 

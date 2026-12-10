@@ -1,16 +1,19 @@
 {
   "version": 3,
-  "project_name": "Platform",
-  "project_summary": "Platform core cho các phần mềm enterprise dùng .Net và ReactJS",
-  "current_phase": "delivery",
-  "project_mode": "standard",
+  "project_name": "platform",
+  "project_summary": "Dự án Platform cho ERP SaaS",
   "docs_provider": "local",
   "tasks_provider": "none",
   "chat_provider": "none",
   "code_provider": "local",
-  "trace_store": "sqlite",
   "surfaces": [
     "docs",
-    "autotest"
-  ]
+    "autotest",
+    "backend",
+    "frontend"
+  ],
+  "path_map": {
+    "backend": ["frameworks", "modules", "Sample", "UnitTest"],
+    "frontend": ["frameworks/frontend", "modules/*/frontend", "Sample/clients", "design"]
+  }
 }

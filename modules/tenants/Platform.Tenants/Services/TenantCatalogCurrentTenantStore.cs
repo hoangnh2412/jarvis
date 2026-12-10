@@ -17,7 +17,8 @@ public sealed class TenantCatalogCurrentTenantStore(ITenantManager tenants) : IC
             Code = descriptor.Code,
             Name = descriptor.Name,
             ParentId = descriptor.ParentId,
-            IsActive = descriptor.IsActive,
+            LockLevel = descriptor.LockLevel,
+            EffectiveLockLevel = descriptor.EffectiveLockLevel,
         };
     }
 }

@@ -1,5 +1,4 @@
 using System.Net;
-using Platform.DDD.Domain.Shared.Enums;
 using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.ImportExport.Domain.Constants;
 
@@ -15,7 +14,7 @@ public sealed class OperationTimeoutException : BusinessException
     public int TimeoutSeconds { get; }
 
     public OperationTimeoutException(string operation, int timeoutSeconds)
-        : base(BaseErrorCode.Error, EngineMessages.OperationTimeout(operation, timeoutSeconds))
+        : base(ImportExportErrorCode.OperationTimeout, new ErrorMessageArgs(operation, timeoutSeconds))
     {
         OperationName = operation;
         TimeoutSeconds = timeoutSeconds;

@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.Host.Postgresql.Persistence;
-using Platform.Orgs.EntityFramework.Extensions;
+using Platform.Modules.BusinessProfile.EntityFramework;
+using Platform.Numbering.EntityFramework.Extensions;
+using Platform.Numbering.Persistence;
 using Sample.AuthorizationDemo;
 using Sample.Entities;
 
@@ -17,11 +19,15 @@ public class SampleTenantDbContext(
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<Employee> Employees => Set<Employee>();
-    public DbSet<Sample.Entities.Org> Organizations => Set<Sample.Entities.Org>();
 
     public DbSet<SampleExcelTemplate> ExcelTemplates => Set<SampleExcelTemplate>();
 
     public DbSet<SampleExpenseRow> Expenses => Set<SampleExpenseRow>();
+
+    // Numbering
+    public DbSet<NumberingTemplateEntity> NumberingTemplates => Set<NumberingTemplateEntity>();
+    public DbSet<NumberingSequenceEntity> NumberingSequences => Set<NumberingSequenceEntity>();
+    public DbSet<NumberingHistoryEntity> NumberingHistory => Set<NumberingHistoryEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -32,11 +38,12 @@ public class SampleTenantDbContext(
         modelBuilder.ApplyConfiguration(new ApiKeyCredentialEntityConfiguration());
         modelBuilder.ApplyConfiguration(new TenantPasswordPolicyEntityConfiguration());
         modelBuilder.ApplyConfiguration(new SampleExcelTemplateEntityConfiguration());
-        modelBuilder.ApplyPlatformOrgCatalog<Sample.Entities.Org>();
-        modelBuilder.ApplyConfiguration(new OrgEntityConfiguration());
+        modelBuilder.ApplyBusinessProfileModel("public");
         modelBuilder.Entity<Department>().ToTable("departments");
         modelBuilder.Entity<Employee>().ToTable("employees");
         modelBuilder.Entity<Position>().ToTable("positions");
+
+        modelBuilder.ApplyPlatformNumbering();
 
         modelBuilder.Entity<SampleExpenseRow>(entity =>
         {

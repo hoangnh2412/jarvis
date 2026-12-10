@@ -1,14 +1,16 @@
 import { memo } from 'react'
-import { Eye, Pencil, Power, PowerOff } from 'lucide-react'
+import { Eye, Lock, Pencil } from 'lucide-react'
 import {
   DataTable,
   ProgressSpinner,
   RowActions,
-  Tag,
   type RowActionItem,
 } from '@platform/core'
-import type { Org } from '../../types'
+import { ORG_LOCK_LEVEL, ORG_LOCK_LEVEL_OPTIONS, type Org, type OrgLockLevelValue } from '../../types'
 import { getOrgMessages, type OrgLocale } from '../../localization'
+import { OrgLockBadge } from '../OrgLockBadge'
+
+const LOCK_LEVEL_VALUES = ORG_LOCK_LEVEL_OPTIONS.map((o) => o.value)
 
 export type OrgTableProps = {
   items: Org[]
@@ -17,8 +19,10 @@ export type OrgTableProps = {
   emptyMessage?: string
   onView?: (org: Org) => void
   onEdit?: (org: Org) => void
-  onActivate?: (org: Org) => void
-  onDeactivate?: (org: Org) => void
+  /** Chọn mức khoá mới — page mở ConfirmDialog. Không truyền thì ẩn thao tác (host ẩn theo quyền). */
+  onChangeLock?: (org: Org, level: OrgLockLevelValue) => void
+  /** Nhãn org cha của một dòng (`mã — tên`); `undefined` khi là org gốc hoặc không tra được. */
+  parentLabelOf?: (org: Org) => string | undefined
   className?: string
 }
 
@@ -29,8 +33,8 @@ export const OrgTable = memo(function OrgTable({
   emptyMessage,
   onView,
   onEdit,
-  onActivate,
-  onDeactivate,
+  onChangeLock,
+  parentLabelOf,
   className = '',
 }: OrgTableProps) {
   const messages = getOrgMessages(locale)
@@ -54,7 +58,10 @@ export const OrgTable = memo(function OrgTable({
                 {messages.table.name}
               </DataTable.THeadCell>
               <DataTable.THeadCell className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-mute">
-                {messages.table.status}
+                {messages.table.parent}
+              </DataTable.THeadCell>
+              <DataTable.THeadCell className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-mute">
+                {messages.lock.column}
               </DataTable.THeadCell>
               <DataTable.THeadCell className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-mute">
                 {messages.table.actions}
@@ -81,24 +88,19 @@ export const OrgTable = memo(function OrgTable({
                   onClick: () => onEdit(org),
                 })
               }
-              if (org.isActive && onDeactivate) {
-                actions.push({
-                  id: 'deactivate',
-                  label: messages.table.deactivate,
-                  icon: PowerOff,
-                  danger: true,
-                  separatorBefore: actions.length > 0,
-                  onClick: () => onDeactivate(org),
-                })
-              }
-              if (!org.isActive && onActivate) {
-                actions.push({
-                  id: 'activate',
-                  label: messages.table.activate,
-                  icon: Power,
-                  separatorBefore: actions.length > 0,
-                  onClick: () => onActivate(org),
-                })
+              if (onChangeLock) {
+                LOCK_LEVEL_VALUES.filter((level) => level !== org.lockLevel).forEach(
+                  (level, index) => {
+                    actions.push({
+                      id: `lock-${level}`,
+                      label: messages.lock.actions[level],
+                      icon: Lock,
+                      danger: level === ORG_LOCK_LEVEL.readWrite,
+                      separatorBefore: index === 0 && actions.length > 0,
+                      onClick: () => onChangeLock(org, level),
+                    })
+                  },
+                )
               }
 
               return (
@@ -111,12 +113,15 @@ export const OrgTable = memo(function OrgTable({
                   <DataTable.Cell className="px-4 py-3 font-medium text-ink">
                     {org.name}
                   </DataTable.Cell>
+                  <DataTable.Cell className="px-4 py-3 text-slate-600">
+                    {org.parentId ? (parentLabelOf?.(org) ?? <code className="font-mono text-xs">{org.parentId.slice(0, 8)}…</code>) : '—'}
+                  </DataTable.Cell>
                   <DataTable.Cell className="px-4 py-3">
-                    {org.isActive ? (
-                      <Tag severity="success">{messages.detail.active}</Tag>
-                    ) : (
-                      <Tag severity="secondary">{messages.detail.inactive}</Tag>
-                    )}
+                    <OrgLockBadge
+                      lockLevel={org.lockLevel}
+                      effectiveLockLevel={org.effectiveLockLevel}
+                      locale={locale}
+                    />
                   </DataTable.Cell>
                   <DataTable.Cell className="px-4 py-3 text-right">
                     <RowActions actions={actions} />
@@ -127,7 +132,7 @@ export const OrgTable = memo(function OrgTable({
           </DataTable.TBody>
           <DataTable.EmptyTBody>
             <tr>
-              <td colSpan={4} className="px-2 py-12 text-center">
+              <td colSpan={5} className="px-2 py-12 text-center">
                 {!loading ? <p className="m-0 text-sm text-mute">{empty}</p> : null}
               </td>
             </tr>

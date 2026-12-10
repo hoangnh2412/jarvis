@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Platform.Modules.IdentityAdmin\Platform.Modules.IdentityAdmin.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Authentication\Platform.Authentication.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.Authorization.EntityFramework\Platform.Authorization.EntityFramework.csproj" />
     <ProjectReference Include="..\..\tenants\Platform.Tenants\Platform.Tenants.csproj" />
   </ItemGroup>

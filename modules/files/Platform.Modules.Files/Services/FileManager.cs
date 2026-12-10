@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using Platform.BlobStoring;
 using Platform.BlobStoring.Configuration;
 using Platform.BlobStoring.Hosting;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.Files.Models;
 using Platform.Modules.Files.Storage;
 
@@ -22,7 +23,7 @@ public sealed class FileManager(
     private IBlobStoringService Blobs => _storageResolver.Resolve();
 
     public Task CreateBucketAsync(string bucket, string? path = null, CancellationToken cancellationToken = default) =>
-        Blobs.CreateBucketAsync(bucket, path, cancellationToken);
+        WhenSupportedAsync(() => Blobs.CreateBucketAsync(bucket, path, cancellationToken));
 
     public Task UploadAsync(string bucket, string fileName, byte[] bytes, CancellationToken cancellationToken = default) =>
         Blobs.UploadAsync(bucket, fileName, bytes, cancellationToken);
@@ -51,7 +52,7 @@ public sealed class FileManager(
         Blobs.DeleteFilesAsync(bucket, fileNames, cancellationToken);
 
     public Task DeleteBucketAsync(string bucket, string? prefix = null, CancellationToken cancellationToken = default) =>
-        Blobs.DeleteBucketAsync(bucket, prefix, cancellationToken);
+        WhenSupportedAsync(() => Blobs.DeleteBucketAsync(bucket, prefix, cancellationToken));
 
     public Task<string> ViewAsync(string bucket, string fileName, int expireTime = 1800, CancellationToken cancellationToken = default) =>
         Blobs.ViewAsync(bucket, fileName, expireTime, cancellationToken);
@@ -60,17 +61,17 @@ public sealed class FileManager(
         Blobs.GetFileNamesAsync(bucket, prefix, cancellationToken);
 
     public Task RenameAsync(string bucket, string path, string newName, CancellationToken cancellationToken = default) =>
-        Blobs.RenameAsync(bucket, path, newName, cancellationToken);
+        WhenSupportedAsync(() => Blobs.RenameAsync(bucket, path, newName, cancellationToken));
 
     public Task MoveAsync(string bucket, string sourcePath, string destinationFolder, CancellationToken cancellationToken = default) =>
-        Blobs.MoveAsync(bucket, sourcePath, destinationFolder, cancellationToken);
+        WhenSupportedAsync(() => Blobs.MoveAsync(bucket, sourcePath, destinationFolder, cancellationToken));
 
     public Task MoveFilesAsync(
         string bucket,
         string destinationFolder,
         IEnumerable<string> sourcePaths,
         CancellationToken cancellationToken = default) =>
-        Blobs.MoveFilesAsync(bucket, destinationFolder, sourcePaths, cancellationToken);
+        WhenSupportedAsync(() => Blobs.MoveFilesAsync(bucket, destinationFolder, sourcePaths, cancellationToken));
 
     public Task<FileTreeNode> GetTreeAsync(
         string? bucket = null,
@@ -82,11 +83,21 @@ public sealed class FileManager(
             string.Equals(p.ProviderKey, providerKey, StringComparison.Ordinal));
 
         if (provider is null)
-        {
-            throw new NotSupportedException(
-                $"{FileErrorCode.Message(FileErrorCode.TreeNotSupported)} (provider: '{providerKey}').");
-        }
+            throw new BusinessException(FileErrorCode.TreeNotSupported, $"Provider: '{providerKey}'.");
 
         return provider.GetTreeAsync(bucket, rootPath, cancellationToken);
+    }
+
+    /// <summary>Provider blob không hỗ trợ thao tác (<see cref="NotSupportedException"/>) ⇒ lỗi có mã <see cref="FileErrorCode.NotSupported"/>.</summary>
+    private static async Task WhenSupportedAsync(Func<Task> operation)
+    {
+        try
+        {
+            await operation().ConfigureAwait(false);
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new BusinessException(FileErrorCode.NotSupported, ex.Message, ex);
+        }
     }
 }

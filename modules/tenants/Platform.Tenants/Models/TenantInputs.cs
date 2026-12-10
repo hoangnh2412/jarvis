@@ -1,3 +1,5 @@
+using Platform.DDD.Domain.Shared.Enums;
+
 namespace Platform.Tenants.Models;
 
 public sealed class CreateTenantInput
@@ -24,7 +26,8 @@ public sealed class UpdateTenantInput
 
 public sealed class ListTenantsQuery
 {
-    public bool? IsActive { get; set; }
+    /// <summary>Lọc theo mức khoá riêng của tenant.</summary>
+    public CatalogLockLevel? LockLevel { get; set; }
 
     public string? Search { get; set; }
 }

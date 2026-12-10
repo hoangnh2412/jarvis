@@ -5,9 +5,11 @@ import {
   InputText,
   PasswordInput,
   Textarea,
+  getErrorMessage,
   notify,
 } from '@platform/core'
 import { ChevronDown, RefreshCw, Save } from 'lucide-react'
+import { useReadOnlySession } from '../auth'
 import {
   btnOutlinedClass,
   btnPrimaryClass,
@@ -59,6 +61,8 @@ export function SettingPage() {
   const [forms, setForms] = useState<Record<string, GroupFormState>>({})
   const [loadingGroups, setLoadingGroups] = useState(false)
   const [status, setStatus] = useState<Status>(null)
+  // Phiên chỉ đọc (token `access_mode=readonly`): khoá mọi control ghi, backend cũng trả 97004 nếu cố lưu.
+  const sessionReadOnly = useReadOnlySession('app')
 
   const patchForm = (
     groupName: string,
@@ -81,8 +85,7 @@ export function SettingPage() {
       patchForm(groupName, { loading: false, items: [], values: {} })
       setStatus({
         kind: 'error',
-        message:
-          error instanceof Error ? error.message : 'Không tải được Setting.',
+        message: getErrorMessage(error, 'Không tải được Setting.'),
       })
     }
   }
@@ -107,10 +110,7 @@ export function SettingPage() {
       setForms({})
       setStatus({
         kind: 'error',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Không tải được danh sách nhóm.',
+        message: getErrorMessage(error, 'Không tải được danh sách nhóm.'),
       })
     } finally {
       setLoadingGroups(false)
@@ -124,11 +124,11 @@ export function SettingPage() {
 
   const handleSave = async (group: SettingGroup) => {
     const form = forms[group.name]
-    if (!form) return
+    if (!form || sessionReadOnly) return
 
     const values = Object.fromEntries(
       form.items
-        .filter((item) => !item.isReadOnly)
+        .filter((item) => !item.isReadOnly) // TODO: admin bypass — Sample standalone page chưa có isAdmin context
         .map((item) => [item.key, form.values[item.key] ?? '']),
     )
     if (!Object.keys(values).length) return
@@ -142,8 +142,7 @@ export function SettingPage() {
       setStatus({ kind: 'success', message })
       notify.success(message)
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Không lưu được Setting.'
+      const message = getErrorMessage(error, 'Không lưu được Setting.')
       setStatus({ kind: 'error', message })
       notify.error(message)
     } finally {
@@ -242,6 +241,7 @@ export function SettingPage() {
                               key={item.key}
                               item={item}
                               value={form.values[item.key] ?? ''}
+                              readOnly={sessionReadOnly}
                               onChange={(value) =>
                                 patchForm(group.name, (current) => ({
                                   ...current,
@@ -270,7 +270,7 @@ export function SettingPage() {
                         unstyled
                         className={btnPrimaryClass}
                         disabled={
-                          !form.items.length || form.saving || form.loading
+                          !form.items.length || form.saving || form.loading || sessionReadOnly
                         }
                         onClick={() => void handleSave(group)}
                       >
@@ -296,10 +296,12 @@ export function SettingPage() {
 function SettingFieldCard({
   item,
   value,
+  readOnly,
   onChange,
 }: {
   item: SettingFormItem
   value: string
+  readOnly: boolean
   onChange: (value: string) => void
 }) {
   return (
@@ -313,9 +315,16 @@ function SettingFieldCard({
             {item.key}
           </code>
         </div>
-        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-600">
-          {item.isPersisted ? 'Đã lưu' : 'Mặc định'}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {item.inheritedFrom && !item.isPersisted && (
+            <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700">
+              Kế thừa từ {item.inheritedFrom}
+            </span>
+          )}
+          <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-600">
+            {item.isPersisted ? 'Đã lưu' : 'Mặc định'}
+          </span>
+        </div>
       </div>
 
       {item.description ? (
@@ -325,7 +334,7 @@ function SettingFieldCard({
       ) : null}
 
       <div className="mt-auto">
-        <SettingControl item={item} value={value} onChange={onChange} />
+        <SettingControl item={item} value={value} readOnly={readOnly} onChange={onChange} />
       </div>
     </article>
   )
@@ -334,13 +343,20 @@ function SettingFieldCard({
 function SettingControl({
   item,
   value,
+  readOnly,
+  isAdmin = false,
   onChange,
 }: {
   item: SettingFormItem
   value: string
+  readOnly: boolean
+  isAdmin?: boolean
   onChange: (value: string) => void
 }) {
   const type = item.type.toLowerCase()
+  // Cờ chỉ đọc của từng item (backend) OR cờ phiên chỉ đọc.
+  // Admin (SET-BR-007) có thể sửa mục chỉ đọc; readOnly = phiên khoá ghi (token access_mode=readonly).
+  const disabled = (item.isReadOnly && !isAdmin) || readOnly
 
   if (type === 'textarea') {
     return (
@@ -348,7 +364,7 @@ function SettingControl({
         unstyled
         className={`${fieldInputClass} !h-auto min-h-24 resize-y py-3`}
         value={value}
-        disabled={item.isReadOnly}
+        disabled={disabled}
         onChange={(event: { target: { value: string } }) =>
           onChange(event.target.value)
         }
@@ -361,7 +377,7 @@ function SettingControl({
       <FieldSelect
         value={value}
         options={parseSettingOptions(item.options)}
-        disabled={item.isReadOnly}
+        disabled={disabled}
         onChange={onChange}
       />
     )
@@ -375,7 +391,7 @@ function SettingControl({
           type="checkbox"
           className="size-4 rounded border-slate-300 text-teal-700 accent-teal-700 focus:ring-2 focus:ring-teal-600/20 disabled:cursor-not-allowed disabled:opacity-70"
           checked={checked}
-          disabled={item.isReadOnly}
+          disabled={disabled}
           onChange={(event) =>
             onChange(event.target.checked ? 'true' : 'false')
           }
@@ -390,7 +406,7 @@ function SettingControl({
       <PasswordInput
         value={value}
         autoComplete="new-password"
-        disabled={item.isReadOnly}
+        disabled={disabled}
         className={fieldInputClass}
         onValueChange={(event) => onChange(event.value ?? '')}
       />
@@ -403,7 +419,7 @@ function SettingControl({
       type={type === 'number' ? 'number' : 'text'}
       className={fieldInputClass}
       value={value}
-      disabled={item.isReadOnly}
+      disabled={item.isReadOnly && !isAdmin}
       onChange={(event: { target: { value: string } }) =>
         onChange(event.target.value)
       }

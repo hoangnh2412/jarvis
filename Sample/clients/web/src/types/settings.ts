@@ -17,6 +17,8 @@ export type SettingFormItem = {
   isEncrypted: boolean
   value: string
   isPersisted: boolean
+  /** Phạm vi kế thừa giá trị: "Platform" | "Tenant" | null. */
+  inheritedFrom?: string | null
 }
 
 export type SettingOption = {

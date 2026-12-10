@@ -1,0 +1,198 @@
+id: WF-006
+type: design
+title: "Catalog (CAT) — ADR + BR + SAD + UC + FR + AC + TC + README + OST update"
+module: CAT
+feature: cat-core
+status: done
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-04T00:00:00+07:00
+    content: "ok viết đi"
+    source: chat
+
+runs:
+  - step: 01-adr
+    role: solution-architect
+    at: 2026-12-04T00:10:00+07:00
+    result: done
+  - step: 02-br
+    role: business-analyst
+    at: 2026-12-04T00:10:00+07:00
+    result: done
+  - step: 03-sad
+    role: solution-architect
+    at: 2026-12-04T00:15:00+07:00
+    result: done
+  - step: 04-readme
+    role: business-analyst
+    at: 2026-12-04T00:20:00+07:00
+    result: done
+  - step: 05-uc-fr-ac
+    role: business-analyst
+    at: 2026-12-04T01:00:00+07:00
+    result: done
+  - step: 06-split-features
+    role: business-analyst
+    at: 2026-12-05T00:00:00+07:00
+    result: done
+  - step: 07-tc
+    role: quality-control
+    at: 2026-12-05T00:30:00+07:00
+    result: done
+  - step: 08-ost-glossary-brd
+    role: business-analyst
+    at: 2026-12-05T01:00:00+07:00
+    result: done
+
+context: "Module CAT tách từ OST (DEC-REQ-009, 2026-12-01). Đã thảo luận chốt 30 bài toán + 5 edge case trong phiên 2026-12-03/04. ADR ghi đầy đủ option kèm ví dụ. Không backward-compatible."
+
+steps:
+  - id: 01-adr
+    name: "ADR — quyết định thiết kế module Catalog"
+    owner: solution-architect
+    status: done
+    inputs:
+      - "Toàn bộ thảo luận phiên 2026-12-03/04: 30 bài toán (D1-D5, S1-S5, H1-H5, C1-C5, M1-M4, A1-A4, P1-P2, B1-B4) + 5 edge case (E1-E5)"
+      - "DEC-REQ-009 (memory/decision-log.md)"
+      - "Code hiện tại: modules/orgstructure/ (4 entity riêng), frameworks/Platform.Host/Entities/"
+      - "Middleware lock: MultiOrgMiddleware → RequestReadOnly → ReadOnlyRequestFilter"
+    outputs:
+      - "docs/_shared/adr/2026-12-04_platform_catalog-module.md"
+    acceptance:
+      - "Mỗi nhóm quyết định (D/S/H/C/M/A/P/B/E) có: bối cảnh bài toán, options đã xét kèm ví dụ cụ thể, quyết định, lý do"
+      - "Ví dụ PA3b (trả Id gốc) phải có ví dụ DB + response minh hoạ"
+      - "Ví dụ shadow/override/hierarchy phải có ví dụ cây chức vụ cụ thể"
+      - "Edge case E1-E5 có ví dụ minh hoạ từng case"
+      - "Trỏ DEC-REQ-009, ADR Orgs, ADR OrgStructure"
+    gate: review
+
+  - id: 02-br
+    name: "BR — viết lại luật nghiệp vụ cat-core"
+    owner: business-analyst
+    status: done
+    depends_on: []
+    inputs:
+      - "Output bước 01-adr (tham chiếu ID quyết định)"
+      - "docs/catalog/cat-core/br.md hiện tại (9 BR cũ — viết lại hoàn toàn)"
+      - "Convention: docs/_governance/docs-convention.md"
+    outputs:
+      - "docs/catalog/cat-core/br.md (CAT-BR-001…029)"
+    acceptance:
+      - "Mỗi BR có ID, luật rõ ràng, trỏ quyết định ADR nếu cần"
+      - "Phủ hết: cấu trúc, scope, override, phân cấp, unique key, consumer, metadata, seed, edge case"
+      - "Viết cho người dùng Platform đọc — không kỹ thuật, có ví dụ ngắn"
+    gate: review
+
+  - id: 03-sad
+    name: "SAD — thiết kế kỹ thuật module Catalog"
+    owner: solution-architect
+    status: done
+    depends_on:
+      - 01-adr
+      - 02-br
+    inputs:
+      - "Output bước 01-adr (ADR)"
+      - "Output bước 02-br (BR)"
+      - "Code hiện tại: entity, service, controller trong modules/orgstructure/"
+      - "Convention: minipower-backend-architecture-dotnet, minipower-backend-entityframework-dotnet"
+    outputs:
+      - "docs/catalog/cat-core/sad.md (CAT-CMP-001)"
+    acceptance:
+      - "ERD: CatalogGroup + CatalogItem schema đầy đủ, partial unique index, satellite pattern"
+      - "API: endpoints RESTful, request/response format, scope resolution"
+      - "Merge logic: algorithm ListEffectiveItems 5 bước, parent resolution"
+      - "Contracts: ICatalogReader, ICatalogWriter, ICatalogUsageChecker interface"
+      - "Cache: strategy per-org, invalidation, dùng Platform.Caching"
+      - "Migration: clean cut plan, EF InsertData seed"
+      - "Package structure: Platform.Catalog, .Contracts, .EntityFramework, .Api"
+      - "Dependency graph: IAM ← ORG ← CAT ← {OST, consumers}"
+      - "Trace BR: mỗi component trỏ CAT-BR-NNN"
+    gate: review
+
+  - id: 04-readme
+    name: "README — cập nhật overview module"
+    owner: business-analyst
+    status: done
+    depends_on:
+      - 02-br
+      - 03-sad
+    inputs:
+      - "Output bước 02 (BR) và bước 03 (SAD)"
+      - "docs/catalog/README.md hiện tại"
+    outputs:
+      - "docs/catalog/README.md cập nhật"
+    acceptance:
+      - "Bảng feature có status BR/SAD/UC/FR/AC/TC"
+      - "Mô hình nghiệp vụ cập nhật theo BR mới"
+      - "Trỏ ADR 2026-12-04"
+      - "Việc còn mở cập nhật (UC/FR/AC/TC chưa viết)"
+    gate: none
+
+  - id: 05-uc-fr-ac
+    name: "UC / FR / AC cho 4 feature"
+    owner: business-analyst
+    status: done
+    depends_on:
+      - 02-br
+    outputs:
+      - "docs/catalog/cat-*/uc.md (9 UC)"
+      - "docs/catalog/cat-*/fr.md (11 FR)"
+      - "docs/catalog/cat-*/ac.md (31 AC)"
+    acceptance:
+      - "Mỗi UC có actor, luồng chính, luồng lỗi, luật liên quan"
+      - "Mỗi FR trace UC + BR"
+      - "Mỗi AC có Gherkin + trace FR + BR"
+    gate: review
+
+  - id: 06-split-features
+    name: "Tách cat-core thành 4 feature folder"
+    owner: business-analyst
+    status: done
+    depends_on:
+      - 05-uc-fr-ac
+    outputs:
+      - "docs/catalog/cat-management/ (5 UC, 6 FR, 14 AC)"
+      - "docs/catalog/cat-override/ (3 UC, 3 FR, 11 AC)"
+      - "docs/catalog/cat-query/ (1 UC, 1 FR, 3 AC)"
+      - "docs/catalog/cat-seed/ (1 FR, 1 AC)"
+      - "docs/catalog/sad.md (module-level)"
+      - "cat-core/ xoá"
+    acceptance:
+      - "4 feature folder, mỗi folder có br/uc/fr/ac"
+      - "SAD module-level"
+      - "ID không đổi"
+    gate: none
+
+  - id: 07-tc
+    name: "TC cho 4 feature"
+    owner: quality-control
+    status: done
+    depends_on:
+      - 06-split-features
+    outputs:
+      - "docs/catalog/cat-management/tc.md (20 TC)"
+      - "docs/catalog/cat-override/tc.md (14 TC)"
+      - "docs/catalog/cat-query/tc.md (6 TC)"
+      - "docs/catalog/cat-seed/tc.md (4 TC)"
+    acceptance:
+      - "Mỗi AC có ≥ 1 TC"
+      - "44 TC tổng, trace đúng AC"
+    gate: none
+
+  - id: 08-ost-glossary-brd
+    name: "Cập nhật OST + glossary + BRD + doc-debt"
+    owner: business-analyst
+    status: done
+    depends_on:
+      - 07-tc
+    outputs:
+      - "docs/org-structure/ost-catalogs/ (sửa → satellite only)"
+      - "docs/_governance/business-glossary.md (+5 thuật ngữ)"
+      - "docs/_shared/brd.md (dòng CAT cập nhật)"
+      - "memory/doc-debt.md (#12 hết nợ)"
+    acceptance:
+      - "OST ost-catalogs: FR/UC/AC/TC → satellite loại đơn vị, chức danh deprecated"
+      - "Glossary có: Mục danh mục, Ghi đè, Danh mục hiệu lực, Nhóm cha-con, Mục cha-con"
+      - "doc-debt #12 đánh ✅"
+    gate: none

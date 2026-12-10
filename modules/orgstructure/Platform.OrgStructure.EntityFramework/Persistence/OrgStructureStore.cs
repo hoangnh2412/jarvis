@@ -2,17 +2,16 @@ using Microsoft.EntityFrameworkCore;
 using Platform.DDD.Domain.Entities;
 using Platform.DDD.Domain.Repositories;
 using Platform.DDD.Domain.Services;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.OrgStructure;
 using Platform.OrgStructure.Persistence;
 
 namespace Platform.OrgStructure.EntityFramework.Persistence;
 
-public sealed class OrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition, TUnitOfWork>
-    : IOrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition>
+public sealed class OrgStructureStore<TUnit, TLegalEntity, TUnitOfWork>
+    : IOrgStructureStore<TUnit, TLegalEntity>
     where TUnit : class, IOrganizationalUnitEntity
     where TLegalEntity : class, ILegalEntityEntity
-    where TJobTitle : class, IJobTitleEntity
-    where TPosition : class, IPositionEntity
     where TUnitOfWork : class, IUnitOfWork
 {
     private readonly TUnitOfWork _unitOfWork;
@@ -60,42 +59,6 @@ public sealed class OrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition,
         await repo.InsertAsync(entity, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<TJobTitle?> FindJobTitleAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var repo = await RepositoryAsync<TJobTitle>(cancellationToken).ConfigureAwait(false);
-        return await repo.GetByIdAsync(entity => entity.Id == id, cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<IReadOnlyList<TJobTitle>> ListJobTitlesAsync(Guid orgId, CancellationToken cancellationToken)
-    {
-        var repo = await RepositoryAsync<TJobTitle>(cancellationToken).ConfigureAwait(false);
-        return await repo.GetQuery().Where(entity => entity.OrgId == orgId).ToListAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task AddJobTitleAsync(TJobTitle entity, CancellationToken cancellationToken)
-    {
-        var repo = await RepositoryAsync<TJobTitle>(cancellationToken).ConfigureAwait(false);
-        await repo.InsertAsync(entity, cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<TPosition?> FindPositionAsync(Guid id, CancellationToken cancellationToken)
-    {
-        var repo = await RepositoryAsync<TPosition>(cancellationToken).ConfigureAwait(false);
-        return await repo.GetByIdAsync(entity => entity.Id == id, cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task<IReadOnlyList<TPosition>> ListPositionsAsync(Guid orgId, CancellationToken cancellationToken)
-    {
-        var repo = await RepositoryAsync<TPosition>(cancellationToken).ConfigureAwait(false);
-        return await repo.GetQuery().Where(entity => entity.OrgId == orgId).ToListAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public async Task AddPositionAsync(TPosition entity, CancellationToken cancellationToken)
-    {
-        var repo = await RepositoryAsync<TPosition>(cancellationToken).ConfigureAwait(false);
-        await repo.InsertAsync(entity, cancellationToken).ConfigureAwait(false);
-    }
-
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -103,7 +66,7 @@ public sealed class OrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition,
         where TEntity : class, IEntity
     {
         var tenantId = _tenants.TenantId
-            ?? throw new InvalidOperationException("Thiếu tenant làm việc cho cơ cấu tổ chức.");
+            ?? throw new ForbiddenException(OrgStructureErrorCode.WorkingTenantMissing);
         await _unitOfWork.SwitchDbContextAsync(tenantId, cancellationToken).ConfigureAwait(false);
         return await _unitOfWork.GetRepositoryAsync<IRepository<TEntity>>(cancellationToken).ConfigureAwait(false);
     }

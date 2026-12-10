@@ -6,16 +6,17 @@ using Platform.DDD.Application.Contracts.Queries;
 using Platform.Modules.IdentityAdmin.Api.Models;
 using Platform.Modules.IdentityAdmin.Commands;
 using Platform.Modules.IdentityAdmin.Queries;
+using Platform.Authentication.Realms;
+using Platform.Modules.IdentityAdmin.Authorization;
 
 namespace Platform.Modules.IdentityAdmin.Api.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
-[Authorize]
 [Route("api/v{version:apiVersion}/app/roles")]
 public sealed class AppIdentityRolesController(
     IAsyncCommandDispatcher commands,
-    IAsyncQueryDispatcher queries) : ControllerBase
+    IAsyncQueryDispatcher queries) : AppApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
@@ -107,4 +108,9 @@ public sealed class AppIdentityRolesController(
         await commands.DispatchAsync(new DeleteRoleCommand { RoleId = id }, cancellationToken);
         return Ok();
     }
+
+    /// <summary>IAM-BR-037: danh sách mẫu vai trò tham chiếu — dữ liệu tĩnh, không DB.</summary>
+    [HttpGet("templates")]
+    [AllowAnonymous]
+    public IActionResult Templates() => Ok(RoleTemplateDefinitions.All);
 }

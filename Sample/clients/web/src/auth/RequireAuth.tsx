@@ -6,7 +6,7 @@ import { SAMPLE_APP_LOGIN_PATH } from './loginPaths'
 export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation()
 
-  if (!isAuthenticated()) {
+  if (!isAuthenticated('app')) {
     return (
       <Navigate
         to={SAMPLE_APP_LOGIN_PATH}

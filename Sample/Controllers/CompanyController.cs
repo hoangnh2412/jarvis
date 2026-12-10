@@ -5,13 +5,15 @@ using Platform.ORM.EntityFramework.Repositories;
 using Sample.Entities;
 using Sample.Persistence;
 using Asp.Versioning;
+using Sample.Services;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
 [ApiController]
 [Route("api/v{version:apiVersion}/company")]
 [ApiVersion("1.0")]
-public class CompanyController(SampleTenantDbContext dbContext) : ControllerBase
+public class CompanyController(SampleTenantDbContext dbContext) : AppApiControllerBase
 {
     private readonly SampleTenantDbContext _dbContext = dbContext;
     
@@ -100,10 +102,7 @@ public class CompanyController(SampleTenantDbContext dbContext) : ControllerBase
                 if (!string.IsNullOrWhiteSpace(request.Filter))
                 {
                     // Lớp chặn tùy biến: Lương cơ bản (BaseSalary) nằm trong Whitelist nhưng bị cấm filter tại endpoint này
-                    if (request.Filter.Contains("BaseSalary", StringComparison.OrdinalIgnoreCase))
-                    {
-                        throw new ArgumentException("Filtering by 'BaseSalary' is not allowed on this custom endpoint.");
-                    }
+                    SampleRequestGuard.RejectFilterField(request.Filter, "BaseSalary");
                     
                     // Tìm kiếm đa từ khóa (Multi-term Global Search):
                     // Cho phép gõ tìm kiếm kết hợp, ví dụ "IT Developer" hoặc "Employee 1 Manager"

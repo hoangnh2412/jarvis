@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Platform.Authentication.Identity.Domain;
 using Platform.Authorization.Domain;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
 
 namespace Platform.Modules.IdentityAdmin.Services;
 
@@ -29,7 +30,7 @@ public sealed class TenantBusinessRoleCopy(
             .AsNoTracking()
             .FirstOrDefaultAsync(role => role.NormalizedName == normalized, cancellationToken)
             .ConfigureAwait(false)
-            ?? throw new InvalidOperationException($"Thiếu role hệ thống {roleName} trên Master.");
+            ?? throw new NotFoundException(IdentityAdminErrorCode.SystemRoleMissing, $"Thiếu role hệ thống {roleName} trên Master.");
 
         var copy = new Role
         {

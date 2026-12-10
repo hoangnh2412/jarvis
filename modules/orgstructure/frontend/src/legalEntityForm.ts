@@ -17,7 +17,7 @@ export function companyFormToLegalEntityInput(data: LegalEntityFormData): LegalE
   return {
     code: identityCode.trim(),
     name: name.trim(),
-    taxId: taxCode.trim() || undefined,
+    taxCode: taxCode.trim(),
     profile: profileRest as LegalEntityProfile,
   }
 }
@@ -26,7 +26,7 @@ export function legalEntityToCompanyForm(entity: LegalEntity | null): Partial<Le
   if (!entity) return {}
   const profile = entity.profile
   return {
-    taxCode: entity.taxId ?? '',
+    taxCode: entity.taxCode ?? '',
     identityCode: entity.code,
     name: entity.name,
     address: profile?.address ?? '',

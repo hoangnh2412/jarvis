@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Platform.Authentication\Platform.Authentication.csproj" />
     <ProjectReference Include="..\Platform.DDD.Domain\Platform.DDD.Domain.csproj" />
   </ItemGroup>
 

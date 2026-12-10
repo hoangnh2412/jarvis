@@ -1,3 +1,4 @@
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Tenants;
 
 namespace Platform.Host.Entities;
@@ -14,5 +15,5 @@ public sealed class Tenant : ITenantCatalogEntity
 
     public string Name { get; set; } = string.Empty;
 
-    public bool IsActive { get; set; } = true;
+    public CatalogLockLevel LockLevel { get; set; } = CatalogLockLevel.None;
 }

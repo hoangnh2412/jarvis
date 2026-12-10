@@ -1,0 +1,200 @@
+id: WF-005
+type: refactor
+title: "BPF cleanup — userId, tenant-profile wiring, migration, rename"
+module: BPF
+feature: bpf-core
+status: done
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-03T02:58:40+07:00
+    content: "Duyệt WF-005: 6 bước cleanup BPF (userId, tenant wiring, migration, ABAC rename, mock, rename module)"
+    source: chat
+
+runs:
+  - step: 01-fix-userid
+    role: backend-developer
+    at: 2026-12-03T02:58:40+07:00
+    result: done
+  - step: 02-tenant-profile-wiring
+    role: backend-developer
+    at: 2026-12-03T03:15:00+07:00
+    result: done
+  - step: 06-rename-orgprofile-to-businessprofile
+    role: backend-developer
+    at: 2026-12-03T03:25:01+07:00
+    result: done
+  - step: 07-rename-folder
+    role: backend-developer
+    at: 2026-12-04T10:00:00+07:00
+    result: done
+  - step: 08-fe-split-module
+    role: frontend-developer
+    at: 2026-12-04T10:30:00+07:00
+    result: done
+  - step: 09-ost-legal-entity-docs
+    role: business-analyst
+    at: 2026-12-04T11:00:00+07:00
+    result: done
+  - step: 10-ef-migration
+    role: backend-developer
+    at: 2026-12-04T11:30:00+07:00
+    result: done
+
+context: "WF-003 hoàn thành. Còn 6 việc nợ từ doc-debt #14: (1) userId Guid.Empty → ICurrentUser (2) Tenant profile wiring (3) EF migration (4) ABAC claim rename (5) Rename OrgProfile → BusinessProfile (6) prototype mock"
+
+steps:
+  - id: 01-fix-userid
+    name: "userId lấy từ ICurrentUser thay Guid.Empty"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    inputs:
+      - "modules/orgprofile/Platform.Modules.OrgProfile/OrgProfileModels.cs: OrgProfileService.SaveAsync truyền Guid.Empty"
+      - "Convention: ICurrentUser<T> inject, resolve userId"
+    outputs:
+      - "OrgProfileService inject ICurrentUser, resolve userId truyền xuống store"
+    acceptance:
+      - "SaveAsync truyền userId thật (không còn Guid.Empty)"
+      - "Unit test OrgProfile vẫn xanh"
+      - "`dotnet build` exit 0"
+    gate: none
+
+  - id: 02-tenant-profile-wiring
+    name: "Tenant profile wiring — GET/PUT /app/tenant-profile"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    inputs:
+      - "docs/business-profile/bpf-core/sad.md: API spec endpoint 3-4 (GET/PUT tenant-profile)"
+      - "modules/orgprofile/Platform.Modules.OrgProfile.Api/Controllers/OrgProfileController.cs (mẫu pattern)"
+    outputs:
+      - "Controller/endpoint mới: GET/PUT /app/tenant-profile"
+      - "Resolve owner = (OwnerType.Tenant, TenantId) từ ambient tenant"
+      - "Unit test cho tenant profile"
+    acceptance:
+      - "GET /app/tenant-profile trả hồ sơ tenant"
+      - "PUT /app/tenant-profile upsert hồ sơ tenant"
+      - "TaxCode required + unique enforce cho tenant profile"
+      - "`dotnet build` + `dotnet test` xanh"
+    gate: none
+
+  - id: 03-ef-migration
+    name: "Tạo EF migration files"
+    owner: backend-developer
+    skill: minipower-backend-entityframework-dotnet
+    inputs:
+      - "docs/business-profile/bpf-core/sad.md: ERD + migration plan 6 bước"
+      - "Schema hiện tại: org_profile (composite key), legal_entity, org_chart_position"
+    outputs:
+      - "Migration file: thêm Id PK, TenantId, OrgId, TaxCode, audit vào org_profile"
+      - "Migration file: org_unit thêm business_profile_id, bỏ legal_entity_id"
+      - "Migration file: drop legal_entity, org_chart_position (nếu chốt drop ngay)"
+      - "Data migration: org_profile → business_profile (sinh Id, copy TenantId)"
+    acceptance:
+      - "`dotnet ef migrations add` thành công"
+      - "Database update chạy không lỗi (dev environment)"
+      - "`dotnet test` xanh sau migrate"
+    gate: review
+
+  - id: 04-abac-claim-rename
+    name: "ABAC claim rename LegalEntityId → BusinessProfileId"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    inputs:
+      - "frameworks/Platform.Authorization/Operands/OrgAuthorizationOperands.cs"
+      - "frameworks/Platform.Authorization.EntityFramework/Persistence/OrgAuthorizationSeed.cs"
+      - "modules/identity/Platform.Modules.IdentityAdmin/Services/RealmUserOperations.cs"
+    outputs:
+      - "Claim name đổi thành BusinessProfileId"
+      - "Seed data cập nhật"
+      - "Data migration cho bảng ABAC đã có (nếu cần)"
+    acceptance:
+      - "Không còn reference LegalEntityId trong code C#"
+      - "`dotnet test --filter Authorization` xanh"
+    gate: none
+
+  - id: 05-fix-prototype-mock
+    name: "Design prototype mock legalEntityId → businessProfileId"
+    owner: frontend-developer
+    skill: minipower-frontend-convention-react
+    inputs:
+      - "design/_shared/prototype-app/src/mocks/platformHttpMock.ts"
+    outputs:
+      - "legalEntityId → businessProfileId trong mock data"
+    acceptance:
+      - "0 reference legalEntityId trong design/"
+    gate: none
+
+  - id: 06-rename-orgprofile-to-businessprofile
+    name: "Rename code OrgProfile → BusinessProfile"
+    owner: backend-developer
+    skill: minipower-backend-architecture-dotnet
+    inputs:
+      - "modules/orgprofile/ (3 project: Domain, EntityFramework, Api)"
+      - "frameworks/Platform.Host/ (DI registration)"
+      - "Sample/ (compose)"
+      - "UnitTest/OrgProfile/"
+    outputs:
+      - "Rename folder: modules/orgprofile/ → modules/businessprofile/"
+      - "Rename namespace: Platform.Modules.OrgProfile → Platform.Modules.BusinessProfile"
+      - "Rename class: OrgProfileEntity → BusinessProfileEntity, OrgProfileContent → BusinessProfileContent, etc."
+      - "Rename DI: AddOrgProfile → AddBusinessProfile"
+      - "Rename test folder: UnitTest/OrgProfile/ → UnitTest/BusinessProfile/"
+      - "API path giữ nguyên /app/org-profile (backward compat)"
+    acceptance:
+      - "Không còn namespace/class OrgProfile trong code C# (trừ API path, folder, migration)"
+      - "`dotnet build` exit 0"
+      - "`dotnet test --filter BusinessProfile` 14/14 xanh"
+    gate: none
+
+  - id: 07-rename-folder
+    name: "Rename folder modules/orgprofile/ → modules/businessprofile/ + sửa .sln + .csproj path"
+    owner: backend-developer
+    skill: minipower-backend-architecture-dotnet
+    inputs:
+      - "modules/orgprofile/ (3 project)"
+      - "UnitTest/OrgProfile/"
+      - "Platform.sln"
+    acceptance:
+      - "Folder đổi tên: modules/businessprofile/, UnitTest/BusinessProfile/"
+      - ".sln reference đúng path mới"
+      - ".csproj ProjectReference path đúng"
+      - "`dotnet build` exit 0"
+      - "`dotnet test --filter BusinessProfile` xanh"
+    gate: review
+
+  - id: 08-fe-split-module
+    name: "FE tách OrgProfile page khỏi modules/orgs/frontend → modules/businessprofile/frontend"
+    owner: frontend-developer
+    skill: minipower-frontend-architecture-react
+    inputs:
+      - "modules/orgs/frontend/src/features/org/pages/OrgProfile/ (code hiện tại)"
+      - "modules/orgstructure/frontend/ (LegalEntity dialogs)"
+    acceptance:
+      - "OrgProfile page nằm trong modules/businessprofile/frontend/"
+      - "modules/orgs/frontend không còn import OrgProfile"
+      - "Build FE không lỗi mới"
+    gate: none
+
+  - id: 09-ost-legal-entity-docs
+    name: "OST ost-legal-entity UC/FR/AC cập nhật trỏ BPF"
+    owner: business-analyst
+    skill: minipower-analyze-srs
+    inputs:
+      - "docs/org-structure/ost-legal-entity/ (uc.md, fr.md, ac.md hiện tại)"
+      - "docs/business-profile/bpf-core/br.md (BPF-BR-001…003)"
+    acceptance:
+      - "UC/FR/AC trỏ BPF-BR thay OST-BR-010/011/012"
+      - "Hoặc đánh dấu deprecated nếu UC/FR/AC không còn ý nghĩa"
+    gate: none
+
+  - id: 10-ef-migration
+    name: "Tạo EF migration files"
+    owner: backend-developer
+    skill: minipower-backend-entityframework-dotnet
+    inputs:
+      - "docs/business-profile/bpf-core/sad.md (ERD + migration plan)"
+    acceptance:
+      - "`dotnet ef migrations add` thành công"
+      - "Database update chạy không lỗi (dev environment)"
+      - "`dotnet test` xanh sau migrate"
+    gate: review

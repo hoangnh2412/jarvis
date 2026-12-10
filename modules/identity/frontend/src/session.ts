@@ -1,12 +1,20 @@
-import { getIdentityConfig, sessionKey, type IdentityCompanyProfile } from './config'
+import {
+  accessTokenStorageKey,
+  getIdentityConfig,
+  getIdentityRealm,
+  refreshTokenStorageKey,
+  sessionKey,
+  type IdentityCompanyProfile,
+  type IdentityRealm,
+} from './config'
 import { getAccessToken, identityHttp } from './http'
 
 export interface LoginPayload {
   userNameOrEmailAddress: string
   password?: string
-  tenancyName?: string
-  orgCode?: string
+  /** Guid tenant — đăng nhập App gửi qua header `X-Tenant-Id`. */
   tenantId?: string
+  /** Guid org — đăng nhập App gửi qua header `X-Org-Id`. */
   orgId?: string
   tenantName?: string
   /** platform = cổng nền tảng (user Master). app = cổng nghiệp vụ (user trên TenantDB). */
@@ -31,6 +39,7 @@ export interface CurrentUser {
   tenantName?: string
   tenantTaxCode?: string
   permissions?: Record<string, boolean>
+  grantedModules?: string[]
   orgScope?: {
     organizationalUnit: MeOrgUnit | null
     descendants: MeOrgUnit[]
@@ -47,6 +56,7 @@ export type MeAccount = {
 export type MeApiResponse = {
   account?: MeAccount | null
   permissions: string[]
+  grantedModules?: string[]
   roles: string[]
   organizationalUnit: MeOrgUnit | null
   descendants: MeOrgUnit[]
@@ -76,7 +86,7 @@ export function hasPermission(codes: readonly string[], code: string): boolean {
 }
 
 export const STORAGE_KEYS = {
-  AUTH_FLAG: 'isAuthenticated',
+  AUTH_FLAG: 'is_authenticated',
   USER: 'user',
   COMPANY: 'tenant_company',
   TENANT: 'current_tenant',
@@ -99,12 +109,20 @@ function accountEmail(account: MeAccount | null | undefined): string {
   return account?.email?.trim() ?? ''
 }
 
-function persistSession(session: AuthSession): void {
-  localStorage.setItem(sessionKey(STORAGE_KEYS.AUTH_FLAG), 'true')
-  localStorage.setItem(sessionKey(STORAGE_KEYS.USER), JSON.stringify(session.user))
-  localStorage.setItem(sessionKey(STORAGE_KEYS.COMPANY), JSON.stringify(session.company))
-  localStorage.setItem(sessionKey(STORAGE_KEYS.TENANT), JSON.stringify(session.tenant))
-  localStorage.setItem(sessionKey(STORAGE_KEYS.PERMISSIONS), JSON.stringify(session.permissions))
+function persistSession(session: AuthSession, realm: IdentityRealm): void {
+  localStorage.setItem(sessionKey(STORAGE_KEYS.AUTH_FLAG, realm), 'true')
+  localStorage.setItem(sessionKey(STORAGE_KEYS.USER, realm), JSON.stringify(session.user))
+  localStorage.setItem(sessionKey(STORAGE_KEYS.COMPANY, realm), JSON.stringify(session.company))
+  localStorage.setItem(sessionKey(STORAGE_KEYS.TENANT, realm), JSON.stringify(session.tenant))
+  localStorage.setItem(sessionKey(STORAGE_KEYS.PERMISSIONS, realm), JSON.stringify(session.permissions))
+}
+
+/** Đăng nhập App: tenant qua `X-Tenant-Id`, org qua `X-Org-Id` (Guid); body không mang mã tenant/org (ADR realm-scope-lock D2). */
+function appLoginScopeHeaders(tenantId: string, orgId: string): Record<string, string> {
+  const headers: Record<string, string> = {}
+  if (tenantId) headers['X-Tenant-Id'] = tenantId
+  if (orgId) headers['X-Org-Id'] = orgId
+  return headers
 }
 
 /** Ghi tenant catalog lấy từ hồ sơ đơn vị. Header phạm vi phải là id này, không phải claim cũ trong token. */
@@ -160,6 +178,7 @@ export const authService = {
       email: accountEmail(me.account),
       roles: Array.isArray(me.roles) ? me.roles : user.roles,
       permissions: Object.fromEntries(permissionCodes.map((code) => [code, true])),
+      grantedModules: Array.isArray(me.grantedModules) ? me.grantedModules : [],
       orgScope: {
         organizationalUnit: me.organizationalUnit ?? null,
         descendants: me.descendants ?? [],
@@ -182,12 +201,12 @@ export const authService = {
       const company = await config.loadCompanyProfile()
       rememberPlatformTenant(company)
       return company
-    } catch {
+    } catch (error) {
       const stored = this.getStoredSession()?.company
       if (stored?.name || stored?.taxCode) {
         return stored as TenantCompany
       }
-      throw new Error('Không tải được thông tin đơn vị.')
+      throw error
     }
   },
 
@@ -211,19 +230,13 @@ export const authService = {
     const config = getIdentityConfig()
     const userName = payload.userNameOrEmailAddress.trim()
     const password = payload.password?.trim() ?? ''
-    const realm = payload.realm ?? 'app'
+    const realm: IdentityRealm = payload.realm ?? 'app'
     const tenantId = payload.tenantId?.trim() ?? ''
     const orgId = payload.orgId?.trim() ?? ''
-    if (realm === 'platform') {
-      config.clearScope?.()
-    } else if (realm === 'app' && tenantId && orgId) {
+    // Phạm vi tenant/org chỉ thuộc App; đăng nhập Platform không đụng phạm vi App đang lưu.
+    if (realm === 'app' && tenantId && orgId) {
       config.rememberScope?.(tenantId, orgId, payload.tenantName)
     }
-
-    const loginScopeHeaders =
-      realm === 'app' && tenantId && orgId
-        ? config.getScopeHeaders?.() ?? {}
-        : undefined
 
     const login = await identityHttp.post<{
       accessToken?: string
@@ -238,22 +251,22 @@ export const authService = {
       OrgId?: string
     }>(
       realm === 'platform' ? '/api/v1/platform/account/login' : '/api/v1/app/account/login',
-      {
-        userName,
-        password,
-        tenantCode: realm === 'platform' ? undefined : payload.tenancyName?.trim(),
-        orgCode: realm === 'platform' ? undefined : payload.orgCode?.trim(),
-      },
-      loginScopeHeaders ? { scopeHeadersOverride: loginScopeHeaders } : undefined,
+      { userName, password },
+      realm === 'app'
+        ? { scopeHeadersOverride: appLoginScopeHeaders(tenantId, orgId) }
+        : { attachScope: false },
     )
     const accessToken = login.accessToken ?? login.AccessToken
     if (!accessToken) {
       throw new Error('Máy chủ không trả access token.')
     }
-    localStorage.setItem(config.tokenStorageKey, accessToken)
+    // Ghi đúng khóa của realm vừa đăng nhập — phiên realm kia giữ nguyên.
+    localStorage.setItem(accessTokenStorageKey(realm), accessToken)
     const refreshToken = login.refreshToken ?? login.RefreshToken
     if (refreshToken?.trim()) {
-      localStorage.setItem(config.refreshTokenStorageKey, refreshToken.trim())
+      localStorage.setItem(refreshTokenStorageKey(realm), refreshToken.trim())
+    } else {
+      localStorage.removeItem(refreshTokenStorageKey(realm))
     }
 
     const orgIdFromLogin = (login.orgId ?? login.OrgId ?? orgId).trim()
@@ -265,11 +278,14 @@ export const authService = {
     const me = await this.fetchMeProfile()
     const codes = Array.isArray(me.permissions) ? me.permissions : []
 
+    // Hồ sơ đơn vị và phạm vi mặc định là dữ liệu App; phiên Platform không có tenant/org (ADR realm-scope-lock D2).
     let company = emptyCompany()
-    try {
-      company = await this.getTenantCompany()
-    } catch {
-      company = emptyCompany()
+    if (realm === 'app') {
+      try {
+        company = await this.getTenantCompany()
+      } catch {
+        company = emptyCompany()
+      }
     }
     const platformTenantId = company.id?.trim() || undefined
 
@@ -283,6 +299,7 @@ export const authService = {
       tenantName: company.name || undefined,
       tenantTaxCode: company.taxCode || undefined,
       permissions: Object.fromEntries(codes.map((code) => [code, true])),
+      grantedModules: Array.isArray(me.grantedModules) ? me.grantedModules : [],
       orgScope: {
         organizationalUnit: me.organizationalUnit ?? null,
         descendants: me.descendants ?? [],
@@ -302,38 +319,42 @@ export const authService = {
       permissions: codes,
     }
 
-    persistSession(session)
+    persistSession(session, realm)
 
-    try {
-      await config.ensureDefaultScope?.()
-    } catch {
-      /* catalog phạm vi có thể chưa seed — resolver backend vẫn fallback */
+    if (realm === 'app') {
+      try {
+        await config.ensureDefaultScope?.()
+      } catch {
+        /* catalog phạm vi có thể chưa seed — resolver backend vẫn fallback */
+      }
     }
 
     return session
   },
 
-  logout(): void {
+  /** Đăng xuất một realm (mặc định realm của trang đang mở): chỉ xóa khóa của realm đó. */
+  logout(realm: IdentityRealm = getIdentityRealm()): void {
     const config = getIdentityConfig()
-    localStorage.removeItem(config.tokenStorageKey)
-    localStorage.removeItem(config.refreshTokenStorageKey)
-    localStorage.removeItem(sessionKey(STORAGE_KEYS.AUTH_FLAG))
-    localStorage.removeItem(sessionKey(STORAGE_KEYS.USER))
-    localStorage.removeItem(sessionKey(STORAGE_KEYS.COMPANY))
-    localStorage.removeItem(sessionKey(STORAGE_KEYS.TENANT))
-    localStorage.removeItem(sessionKey(STORAGE_KEYS.PERMISSIONS))
-    config.clearScope?.()
+    localStorage.removeItem(accessTokenStorageKey(realm))
+    localStorage.removeItem(refreshTokenStorageKey(realm))
+    for (const name of Object.values(STORAGE_KEYS)) {
+      localStorage.removeItem(sessionKey(name, realm))
+    }
+    if (realm === 'app') {
+      config.clearScope?.()
+    }
   },
 
-  getStoredSession(): Partial<AuthSession> | null {
-    const isAuth = localStorage.getItem(sessionKey(STORAGE_KEYS.AUTH_FLAG)) === 'true'
+  /** Phiên đã lưu của `realm` — mặc định realm của trang đang mở. */
+  getStoredSession(realm: IdentityRealm = getIdentityRealm()): Partial<AuthSession> | null {
+    const isAuth = localStorage.getItem(sessionKey(STORAGE_KEYS.AUTH_FLAG, realm)) === 'true'
     if (!isAuth) return null
 
     try {
-      const user = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.USER)) || '{}')
-      const company = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.COMPANY)) || '{}')
-      const tenant = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.TENANT)) || '{}')
-      const permissions = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.PERMISSIONS)) || '[]')
+      const user = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.USER, realm)) || '{}')
+      const company = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.COMPANY, realm)) || '{}')
+      const tenant = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.TENANT, realm)) || '{}')
+      const permissions = JSON.parse(localStorage.getItem(sessionKey(STORAGE_KEYS.PERMISSIONS, realm)) || '[]')
 
       return {
         isAuthenticated: true,

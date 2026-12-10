@@ -22,9 +22,6 @@ public sealed class PlatformLoginCatalogController(IPlatformLoginCatalogService 
     public async Task<IActionResult> ListOrgs(Guid tenantId, CancellationToken cancellationToken)
     {
         var items = await catalog.ListActiveOrgsAsync(tenantId, cancellationToken).ConfigureAwait(false);
-        if (items is null)
-            return NotFound();
-
         return Ok(items);
     }
 }

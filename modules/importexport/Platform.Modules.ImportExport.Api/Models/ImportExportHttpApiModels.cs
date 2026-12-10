@@ -86,6 +86,36 @@ public sealed class TemplateApiResponse
     public DateTimeOffset UpdatedAt { get; init; }
 }
 
+/// <summary>HTTP multipart body cho <c>POST /api/v1/templates/parse-headers</c>.</summary>
+public sealed class ParseHeadersForm
+{
+    [Required]
+    public required IFormFile File { get; init; }
+    public int HeaderRow { get; init; } = 1;
+    public string? SheetName { get; init; }
+    /// <summary>Entity key (VD: "Hrm.Contract") — dùng lấy field schema để map COLUMN ↔ FIELD.</summary>
+    public string? EntityKey { get; init; }
+}
+
+public sealed class ParseHeadersMappingResult
+{
+    public string? SheetName { get; init; }
+    public required IReadOnlyList<ParseHeadersMapping> Mappings { get; init; }
+}
+
+public sealed class ParseHeadersMapping
+{
+    public string? ColumnName { get; init; }
+    public string? FieldName { get; init; }
+    public bool Required { get; init; }
+    public bool Unique { get; init; }
+    public string? Regex { get; init; }
+    public int? MinLength { get; init; }
+    public int? MaxLength { get; init; }
+    public decimal? Min { get; init; }
+    public decimal? Max { get; init; }
+}
+
 /// <summary>
 /// File download as JSON so host middleware can wrap the payload when needed.
 /// </summary>

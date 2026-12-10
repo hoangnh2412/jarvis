@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.DDD.Domain.Repositories;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs;
 using Platform.Orgs.Persistence;
 
@@ -43,15 +44,15 @@ public sealed class OrgStore<TOrg, TUnitOfWork>(TUnitOfWork unitOfWork) : IOrgSt
 
     public async Task<IReadOnlyList<TOrg>> ListAsync(
         Guid tenantId,
-        bool? isActive,
+        CatalogLockLevel? lockLevel,
         string? search,
         CancellationToken cancellationToken)
     {
         var repo = await RepositoryAsync(tenantId, cancellationToken).ConfigureAwait(false);
         var query = repo.GetQuery().Where(x => x.TenantId == tenantId);
 
-        if (isActive is bool active)
-            query = query.Where(x => x.IsActive == active);
+        if (lockLevel is CatalogLockLevel level)
+            query = query.Where(x => x.LockLevel == level);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -60,6 +61,44 @@ public sealed class OrgStore<TOrg, TUnitOfWork>(TUnitOfWork unitOfWork) : IOrgSt
         }
 
         return await query.OrderBy(x => x.Code).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<TOrg?> FindAnyAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TOrg>>(cancellationToken).ConfigureAwait(false);
+        return await repo.GetQuery()
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<TOrg>> ListAllAsync(
+        Guid? tenantId,
+        CatalogLockLevel? lockLevel,
+        string? search,
+        CancellationToken cancellationToken)
+    {
+        var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TOrg>>(cancellationToken).ConfigureAwait(false);
+        var query = repo.GetQuery().IgnoreQueryFilters();
+
+        if (tenantId is Guid tenant)
+            query = query.Where(x => x.TenantId == tenant);
+
+        if (lockLevel is CatalogLockLevel level)
+            query = query.Where(x => x.LockLevel == level);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => x.Code.Contains(term) || x.Name.Contains(term));
+        }
+
+        return await query
+            .OrderBy(x => x.TenantId)
+            .ThenBy(x => x.Code)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public async Task AddAsync(TOrg entity, CancellationToken cancellationToken)

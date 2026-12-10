@@ -1,3 +1,4 @@
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs.Mapping;
 
 namespace Sample.Organization;
@@ -13,7 +14,8 @@ public sealed class SampleOrgDetail
 
     public string Name { get; init; } = string.Empty;
 
-    public bool IsActive { get; init; }
+    /// <summary>Mức khoá riêng của org (mức thật xem <c>OrgDescriptor.EffectiveLockLevel</c>).</summary>
+    public CatalogLockLevel LockLevel { get; init; }
 
     public string? TaxCode { get; init; }
 }
@@ -27,7 +29,7 @@ public sealed class SampleOrgReadMapper : IOrgCatalogReadMapper<Sample.Entities.
             TenantId = entity.TenantId,
             Code = entity.Code,
             Name = entity.Name,
-            IsActive = entity.IsActive,
+            LockLevel = entity.LockLevel,
             TaxCode = entity.TaxCode,
         };
 }

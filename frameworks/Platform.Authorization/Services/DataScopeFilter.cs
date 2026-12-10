@@ -1,4 +1,4 @@
-namespace Platform.Authorization.Services;
+﻿namespace Platform.Authorization.Services;
 
 using System.Collections;
 using System.Linq.Expressions;
@@ -14,6 +14,7 @@ using Platform.Authorization.Operands;
 /// policy AND trong một role, OR giữa các role (Q8); rule OR trong một policy (Q5); wildcard không lọc (Q7);
 /// thiếu thuộc tính / operand chưa đăng ký / policy không resolve được → rule (hoặc đường dẫn role) không đạt.
 /// So sánh chỉ đạt khi giá trị user cùng kiểu với thuộc tính resource (như <see cref="PolicyEvaluator"/>).
+/// Hỗ trợ system roles (DEC-ARC-007): Admin bypass (null), TenantAdmin/OrgAdmin ABAC cố định.
 /// </summary>
 public sealed class DataScopeFilter : IDataScopeFilter
 {
@@ -25,19 +26,22 @@ public sealed class DataScopeFilter : IDataScopeFilter
     private readonly IPolicyEvaluator _policyEvaluator;
     private readonly IOperandResolver _operandResolver;
     private readonly IOperandRegistry _operands;
+    private readonly ISystemRoleProvider? _systemRoleProvider;
 
     public DataScopeFilter(
         IPermissionProvider permissionProvider,
         IPolicyProvider policyProvider,
         IPolicyEvaluator policyEvaluator,
         IOperandResolver operandResolver,
-        IOperandRegistry operands)
+        IOperandRegistry operands,
+        ISystemRoleProvider? systemRoleProvider = null)
     {
         _permissionProvider = permissionProvider ?? throw new ArgumentNullException(nameof(permissionProvider));
         _policyProvider = policyProvider ?? throw new ArgumentNullException(nameof(policyProvider));
         _policyEvaluator = policyEvaluator ?? throw new ArgumentNullException(nameof(policyEvaluator));
         _operandResolver = operandResolver ?? throw new ArgumentNullException(nameof(operandResolver));
         _operands = operands ?? throw new ArgumentNullException(nameof(operands));
+        _systemRoleProvider = systemRoleProvider;
     }
 
     public async Task<IQueryable<T>> ApplyFilterAsync<T>(
@@ -68,6 +72,14 @@ public sealed class DataScopeFilter : IDataScopeFilter
         CancellationToken cancellationToken = default)
         where T : class
     {
+        // DEC-ARC-007: system role handling trước logic thông thường.
+        if (_systemRoleProvider is not null)
+        {
+            var systemRole = await _systemRoleProvider.GetSystemRoleAsync(userId, cancellationToken);
+            if (systemRole != SystemRoleKind.None)
+                return await BuildSystemRolePredicateAsync<T>(userId, systemRole, cancellationToken);
+        }
+
         var item = Expression.Parameter(typeof(T), "x");
 
         var permissionsByRole = await _permissionProvider.GetPermissionsByRoleAsync(userId, cancellationToken);
@@ -107,6 +119,29 @@ public sealed class DataScopeFilter : IDataScopeFilter
         }
 
         return Expression.Lambda<Func<T, bool>>(scope, item);
+    }
+
+    /// <summary>
+    /// DEC-ARC-007: Predicate cho system role.
+    /// Admin → null (không lọc). TenantAdmin → SAME_TENANT. OrgAdmin → SAME_ORG.
+    /// </summary>
+    private async Task<Expression<Func<T, bool>>?> BuildSystemRolePredicateAsync<T>(
+        Guid userId,
+        SystemRoleKind role,
+        CancellationToken cancellationToken)
+        where T : class
+    {
+        if (role == SystemRoleKind.Admin)
+            return null;
+
+        var policyCode = role == SystemRoleKind.TenantAdmin ? "SAME_TENANT" : "SAME_ORG";
+        var policy = await _policyProvider.GetPolicyByCodeAsync(policyCode, cancellationToken);
+        if (policy is null)
+            return null; // Policy chưa seed — an toàn bypass thay vì deny-all.
+
+        var item = Expression.Parameter(typeof(T), "x");
+        var body = await BuildPolicyAsync(item, policy, userId, cancellationToken);
+        return Expression.Lambda<Func<T, bool>>(body, item);
     }
 
     private async Task<Expression> BuildPolicyAsync(

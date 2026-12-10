@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Platform.Authorization.Abstractions;
 using Sample.AuthorizationDemo;
 using Sample.Persistence;
+using Sample.Services;
 
 namespace Sample.Controllers;
 
@@ -46,12 +47,12 @@ public class ExpenseSampleController(
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (!TryGetUserId(out var userId))
-            return UnknownUser();
+        var userId = RequireUserId();
 
         // Lớp 1 (RBAC): không có quyền xem → 403, phân biệt với "có quyền nhưng không có dữ liệu".
-        if (!await engine.HasPermissionAsync(userId, Permissions.View, cancellationToken))
-            return Problem(statusCode: StatusCodes.Status403Forbidden, detail: $"Thiếu quyền {Permissions.View}.");
+        SampleAuthorizationDemoGuard.RequirePermission(
+            await engine.HasPermissionAsync(userId, Permissions.View, cancellationToken),
+            Permissions.View);
 
         // Lớp 2 (Data Scope): thu hẹp IQueryable theo policy — chưa chạm DB.
         var query = await scopeFilter.ApplyFilterAsync(db.Expenses.AsNoTracking(), userId, Permissions.View, cancellationToken);
@@ -59,8 +60,7 @@ public class ExpenseSampleController(
         // Lọc nghiệp vụ ghép tiếp vào cùng query (AND với phạm vi).
         if (department != null)
         {
-            if (!SampleAuthorizationDemoData.Departments.TryGetValue(department, out var departmentId))
-                return Problem(statusCode: StatusCodes.Status400BadRequest, detail: $"Department '{department}' không tồn tại.");
+            var departmentId = SampleAuthorizationDemoGuard.RequireDepartment(department);
             query = query.Where(e => e.DepartmentId == departmentId);
         }
 
@@ -85,8 +85,7 @@ public class ExpenseSampleController(
     [HttpGet("summary")]
     public async Task<IActionResult> Summary(CancellationToken cancellationToken = default)
     {
-        if (!TryGetUserId(out var userId))
-            return UnknownUser();
+        var userId = RequireUserId();
 
         var query = await scopeFilter.ApplyFilterAsync(db.Expenses.AsNoTracking(), userId, Permissions.View, cancellationToken);
 
@@ -102,11 +101,9 @@ public class ExpenseSampleController(
     [HttpGet("{code}")]
     public async Task<IActionResult> Get(string code, CancellationToken cancellationToken = default)
     {
-        if (!TryGetUserId(out var userId))
-            return UnknownUser();
+        var userId = RequireUserId();
 
-        var expense = await FindVisibleAsync(userId, code, cancellationToken);
-        return expense is null ? NotFound() : Ok(expense);
+        return Ok(await FindVisibleAsync(userId, code, cancellationToken));
     }
 
     /// <summary>
@@ -116,36 +113,24 @@ public class ExpenseSampleController(
     [HttpPost("{code}/approve")]
     public async Task<IActionResult> Approve(string code, CancellationToken cancellationToken = default)
     {
-        if (!TryGetUserId(out var userId))
-            return UnknownUser();
+        var userId = RequireUserId();
 
         var expense = await FindVisibleAsync(userId, code, cancellationToken);
-        if (expense is null)
-            return NotFound();
 
         var decision = await engine.EvaluatePoliciesAsync(userId, Permissions.Approve, expense, cancellationToken);
-        if (!decision.IsAllowed)
-            return Problem(statusCode: StatusCodes.Status403Forbidden, detail: decision.Reason);
+        SampleAuthorizationDemoGuard.RequireAllowed(decision.IsAllowed, decision.Reason);
 
         // Demo: không ghi trạng thái. Ứng dụng thật cập nhật Status / ApprovedBy rồi SaveChanges.
         return Ok(new { expense.Code, Approved = true, decision.PolicyCode });
     }
 
-    private async Task<SampleExpenseRow?> FindVisibleAsync(Guid userId, string code, CancellationToken cancellationToken)
+    /// <summary>Bản ghi trong phạm vi xem; không có ⇒ 404 (99404).</summary>
+    private async Task<SampleExpenseRow> FindVisibleAsync(Guid userId, string code, CancellationToken cancellationToken)
     {
         var visible = await scopeFilter.ApplyFilterAsync(db.Expenses.AsNoTracking(), userId, Permissions.View, cancellationToken);
-        return await visible.FirstOrDefaultAsync(e => e.Code == code, cancellationToken);
+        return SampleRequestGuard.RequireFound(await visible.FirstOrDefaultAsync(e => e.Code == code, cancellationToken));
     }
 
-    private bool TryGetUserId(out Guid userId)
-    {
-        var user = SampleAuthorizationDemoData.FindUser(Request.Headers[DemoUserHeader].ToString());
-        userId = user?.Id ?? Guid.Empty;
-        return user != null;
-    }
-
-    private ObjectResult UnknownUser() =>
-        Problem(
-            statusCode: StatusCodes.Status401Unauthorized,
-            detail: $"Header {DemoUserHeader} phải là một user demo: {string.Join(", ", SampleAuthorizationDemoData.Users.Select(u => u.UserName))}.");
+    private Guid RequireUserId() =>
+        SampleAuthorizationDemoGuard.RequireHeaderUserId(DemoUserHeader, Request.Headers[DemoUserHeader].ToString());
 }

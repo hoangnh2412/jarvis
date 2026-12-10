@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from 'primereact/button'
 import { Dialog } from 'primereact/dialog'
 import { Document, Page, pdfjs } from 'react-pdf'
+import { getErrorMessage } from '@platform/core'
 import type { PdfElement, PdfPageSize } from '../../types'
 import { renderElementPreview } from '../CraftPdfCanvas/renderElementPreview'
 import { btnOutlinedClass } from '../fieldStyles'
@@ -97,7 +98,7 @@ export function CraftPdfPreviewDialog({
                     file={fileUrl}
                     onLoadSuccess={(info) => setNumPages(info.numPages)}
                     onLoadError={(err) =>
-                      setPdfError(err.message || 'Không tải được PDF')
+                      setPdfError(getErrorMessage(err, 'Không tải được PDF'))
                     }
                     loading={
                       <p className="m-0 text-sm text-slate-500">Đang tải PDF…</p>

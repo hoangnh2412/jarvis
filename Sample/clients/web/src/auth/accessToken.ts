@@ -1,31 +1,55 @@
-const STORAGE_KEY = 'platform.accessToken'
-const REFRESH_STORAGE_KEY = 'platform.refreshToken'
+import { currentAccessRealm, readTokenRealmClaim, type AccessRealm } from './realm'
 
-export function getAccessToken(): string | null {
+/**
+ * Khoá localStorage theo realm. App và Platform giữ phiên riêng:
+ * đăng nhập / đăng xuất bên này không đụng khoá của bên kia.
+ */
+export const TOKEN_STORAGE_KEYS = {
+  app: {
+    accessToken: 'jarvis.app.access_token',
+    refreshToken: 'jarvis.app.refresh_token',
+  },
+  platform: {
+    accessToken: 'jarvis.platform.access_token',
+    refreshToken: 'jarvis.platform.refresh_token',
+  },
+} as const satisfies Record<AccessRealm, { accessToken: string; refreshToken: string }>
+
+function readItem(key: string): string | null {
   if (typeof localStorage === 'undefined') return null
-  return localStorage.getItem(STORAGE_KEY)
+  return localStorage.getItem(key)
 }
 
-export function setAccessToken(token: string) {
-  localStorage.setItem(STORAGE_KEY, token)
+/** Access token của `realm` — mặc định realm của URL hiện tại. */
+export function getAccessToken(realm: AccessRealm = currentAccessRealm()): string | null {
+  return readItem(TOKEN_STORAGE_KEYS[realm].accessToken)
 }
 
-export function getRefreshToken(): string | null {
-  if (typeof localStorage === 'undefined') return null
-  return localStorage.getItem(REFRESH_STORAGE_KEY)
+export function setAccessToken(token: string, realm: AccessRealm) {
+  localStorage.setItem(TOKEN_STORAGE_KEYS[realm].accessToken, token)
 }
 
-export function setRefreshToken(token: string) {
-  localStorage.setItem(REFRESH_STORAGE_KEY, token)
+/** Refresh token của `realm` — mặc định realm của URL hiện tại. */
+export function getRefreshToken(realm: AccessRealm = currentAccessRealm()): string | null {
+  return readItem(TOKEN_STORAGE_KEYS[realm].refreshToken)
 }
 
-export function clearAccessToken() {
-  localStorage.removeItem(STORAGE_KEY)
-  localStorage.removeItem(REFRESH_STORAGE_KEY)
+export function setRefreshToken(token: string, realm: AccessRealm) {
+  localStorage.setItem(TOKEN_STORAGE_KEYS[realm].refreshToken, token)
 }
 
-export function isAuthenticated(): boolean {
-  return !!getAccessToken()
+/** Xoá token của đúng một realm (mặc định realm của URL hiện tại); realm kia giữ nguyên. */
+export function clearAccessToken(realm: AccessRealm = currentAccessRealm()) {
+  localStorage.removeItem(TOKEN_STORAGE_KEYS[realm].accessToken)
+  localStorage.removeItem(TOKEN_STORAGE_KEYS[realm].refreshToken)
+}
+
+/** Có access token của `realm` và claim `realm` trong token (nếu có) khớp. */
+export function isAuthenticated(realm: AccessRealm = currentAccessRealm()): boolean {
+  const token = getAccessToken(realm)
+  if (!token) return false
+  const claim = readTokenRealmClaim(token)
+  return claim === null || claim === realm
 }
 
 /** `exp` của JWT đã qua hoặc sắp tới trong 15 giây. Token không đọc được thì không coi là hết hạn. */

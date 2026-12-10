@@ -4,7 +4,7 @@ using Platform.Tenants.Extensions;
 
 namespace Platform.Tenants.Api.Extensions;
 
-/// <summary>Đăng ký HTTP API vận hành tenant tại <c>/api/v{version}/platform/tenants</c>.</summary>
+/// <summary>Đăng ký HTTP API <see cref="PlatformTenantController"/> và <see cref="AppTenantController"/>.</summary>
 public static class PlatformTenantsApiExtensions
 {
     public static PlatformTenantsBuilder<TTenant> UseHttpApi<TTenant>(this PlatformTenantsBuilder<TTenant> builder)
@@ -13,7 +13,7 @@ public static class PlatformTenantsApiExtensions
         ArgumentNullException.ThrowIfNull(builder);
         builder.HostBuilder.Services
             .AddControllers()
-            .AddApplicationPart(typeof(TenantController).Assembly);
+            .AddApplicationPart(typeof(PlatformTenantController).Assembly);
         return builder;
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Platform.DDD.Application.Contracts.Commands;
 using Platform.Modules.Account.Commands;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.Account.Api.Controllers;
 
@@ -11,7 +12,7 @@ namespace Platform.Modules.Account.Api.Controllers;
 [Route("api/v{version:apiVersion}/platform/account")]
 public sealed class PlatformAccountController(
     IAsyncCommandHandler<PlatformLoginCommand, LoginResponse> login,
-    IAsyncCommandDispatcher commands) : ControllerBase
+    IAsyncCommandDispatcher commands) : PlatformApiControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]

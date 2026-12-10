@@ -22,12 +22,16 @@
       "@platform/files/*": ["../../../modules/files/frontend/src/*"],
       "@platform/importexport": ["../../../modules/importexport/frontend/src/index.ts"],
       "@platform/importexport/*": ["../../../modules/importexport/frontend/src/*"],
+      "@platform/businessprofile": ["../../../modules/businessprofile/frontend/src/index.ts"],
+      "@platform/businessprofile/*": ["../../../modules/businessprofile/frontend/src/*"],
       "@platform/orgs": ["../../../modules/orgs/frontend/src/index.ts"],
       "@platform/orgs/*": ["../../../modules/orgs/frontend/src/*"],
       "@platform/identity": ["../../../modules/identity/frontend/src/index.ts"],
       "@platform/identity/*": ["../../../modules/identity/frontend/src/*"],
       "@platform/orgstructure": ["../../../modules/orgstructure/frontend/src/index.ts"],
       "@platform/orgstructure/*": ["../../../modules/orgstructure/frontend/src/*"],
+      "@platform/numbering": ["../../../modules/numbering/frontend/src/index.ts"],
+      "@platform/numbering/*": ["../../../modules/numbering/frontend/src/*"],
       "@tanstack/react-query": ["../../../modules/identity/frontend/node_modules/@tanstack/react-query"],
       "zod": ["../../../frameworks/frontend/node_modules/zod"],
       "react-hook-form": ["../../../frameworks/frontend/node_modules/react-hook-form"],
@@ -70,9 +74,11 @@
     "../../../modules/settings/frontend/src",
     "../../../modules/files/frontend/src",
     "../../../modules/importexport/frontend/src",
+    "../../../modules/businessprofile/frontend/src",
     "../../../modules/orgs/frontend/src",
     "../../../modules/identity/frontend/src",
     "../../../modules/orgstructure/frontend/src",
+    "../../../modules/numbering/frontend/src",
     "../../../frameworks/frontend/src"
   ]
 }

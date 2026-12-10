@@ -108,14 +108,22 @@ namespace Sample.Migrations.Master
                     b.Property<string>("NormalizedName")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("OrgId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("RoleLevel")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(100);
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("RoleLevel");
+
+                    b.HasIndex("TenantId", "OrgId");
 
                     b.ToTable("AspNetRoles", "identity");
                 });
@@ -301,6 +309,575 @@ namespace Sample.Migrations.Master
                     b.ToTable("UserRefreshTokens", "identity");
                 });
 
+            modelBuilder.Entity("Platform.Authorization.EntityFramework.Persistence.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("DeviceInfo")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("IsRevoked")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("OrgId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Realm")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "IsRevoked");
+
+                    b.ToTable("UserSessions", "identity");
+                });
+
+            modelBuilder.Entity("Platform.Catalog.CatalogGroupEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<bool>("IsSystem")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_system");
+
+                    b.Property<string>("Metadata")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<string>("ParentGroupCode")
+                        .HasColumnType("text")
+                        .HasColumnName("parent_group_code");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_catalog_group_code_system")
+                        .HasFilter("tenant_id IS NULL AND org_id IS NULL AND is_deleted = false");
+
+                    b.HasIndex("Code", "TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_catalog_group_code_tenant")
+                        .HasFilter("org_id IS NULL AND tenant_id IS NOT NULL AND is_deleted = false");
+
+                    b.HasIndex("Code", "TenantId", "OrgId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_catalog_group_code_org")
+                        .HasFilter("org_id IS NOT NULL AND is_deleted = false");
+
+                    b.ToTable("catalog_group", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("a0000000-0000-0000-0000-000000000001"),
+                            Code = "JOB_TITLE",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsDeleted = false,
+                            IsSystem = true,
+                            Name = "Chức danh",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("a0000000-0000-0000-0000-000000000002"),
+                            Code = "JOB_POSITION",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsDeleted = false,
+                            IsSystem = true,
+                            Name = "Chức vụ",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("a0000000-0000-0000-0000-000000000003"),
+                            Code = "JOB_GRADE",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsDeleted = false,
+                            IsSystem = true,
+                            Name = "Ngạch",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("a0000000-0000-0000-0000-000000000004"),
+                            Code = "JOB_STEP",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsDeleted = false,
+                            IsSystem = true,
+                            Name = "Bậc",
+                            ParentGroupCode = "JOB_GRADE",
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            Id = new Guid("a0000000-0000-0000-0000-000000000005"),
+                            Code = "UNIT_TYPE",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsDeleted = false,
+                            IsSystem = true,
+                            Name = "Loại đơn vị",
+                            SortOrder = 5
+                        });
+                });
+
+            modelBuilder.Entity("Platform.Catalog.CatalogItemEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("GroupCode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("group_code");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_deleted");
+
+                    b.Property<bool>("IsHidden")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_hidden");
+
+                    b.Property<bool>("IsSystem")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_system");
+
+                    b.Property<string>("Metadata")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("OrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_id");
+
+                    b.Property<Guid?>("ParentInGroupItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_in_group_item_id");
+
+                    b.Property<Guid?>("ParentItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_item_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentInGroupItemId")
+                        .HasDatabaseName("ix_catalog_item_parent_in_group");
+
+                    b.HasIndex("ParentItemId")
+                        .HasDatabaseName("ix_catalog_item_parent_item");
+
+                    b.HasIndex("GroupCode", "Code")
+                        .IsUnique()
+                        .HasDatabaseName("ix_catalog_item_group_code_system")
+                        .HasFilter("tenant_id IS NULL AND org_id IS NULL AND is_deleted = false");
+
+                    b.HasIndex("GroupCode", "Code", "TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_catalog_item_group_code_tenant")
+                        .HasFilter("org_id IS NULL AND tenant_id IS NOT NULL AND is_deleted = false");
+
+                    b.HasIndex("GroupCode", "TenantId", "OrgId")
+                        .HasDatabaseName("ix_catalog_item_scope");
+
+                    b.HasIndex("GroupCode", "Code", "TenantId", "OrgId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_catalog_item_group_code_org")
+                        .HasFilter("org_id IS NOT NULL AND is_deleted = false");
+
+                    b.ToTable("catalog_item", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0001-000000000001"),
+                            Code = "KS",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_TITLE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Kỹ sư",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0001-000000000002"),
+                            Code = "KTV",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_TITLE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Kế toán viên",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0001-000000000003"),
+                            Code = "CN",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_TITLE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Cử nhân",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0002-000000000001"),
+                            Code = "TGD",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_POSITION",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Tổng giám đốc",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0002-000000000002"),
+                            Code = "GD",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_POSITION",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Giám đốc",
+                            ParentInGroupItemId = new Guid("b0000000-0000-0000-0002-000000000001"),
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0002-000000000003"),
+                            Code = "PGD",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_POSITION",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Phó giám đốc",
+                            ParentInGroupItemId = new Guid("b0000000-0000-0000-0002-000000000002"),
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0002-000000000004"),
+                            Code = "TP",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_POSITION",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Trưởng phòng",
+                            ParentInGroupItemId = new Guid("b0000000-0000-0000-0002-000000000001"),
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0002-000000000005"),
+                            Code = "PP",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_POSITION",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Phó phòng",
+                            ParentInGroupItemId = new Guid("b0000000-0000-0000-0002-000000000004"),
+                            SortOrder = 5
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0002-000000000006"),
+                            Code = "NV",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_POSITION",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Nhân viên",
+                            SortOrder = 6
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0003-000000000001"),
+                            Code = "G1",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_GRADE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ngạch 1",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0003-000000000002"),
+                            Code = "G2",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_GRADE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ngạch 2",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0003-000000000003"),
+                            Code = "G3",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_GRADE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ngạch 3",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0004-000000000001"),
+                            Code = "G1B1",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_STEP",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ngạch 1 — Bậc 1",
+                            ParentItemId = new Guid("b0000000-0000-0000-0003-000000000001"),
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0004-000000000002"),
+                            Code = "G1B2",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_STEP",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ngạch 1 — Bậc 2",
+                            ParentItemId = new Guid("b0000000-0000-0000-0003-000000000001"),
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0004-000000000003"),
+                            Code = "G2B1",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_STEP",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ngạch 2 — Bậc 1",
+                            ParentItemId = new Guid("b0000000-0000-0000-0003-000000000002"),
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0004-000000000004"),
+                            Code = "G3B1",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "JOB_STEP",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ngạch 3 — Bậc 1",
+                            ParentItemId = new Guid("b0000000-0000-0000-0003-000000000003"),
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0005-000000000001"),
+                            Code = "PHONG",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "UNIT_TYPE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Phòng",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0005-000000000002"),
+                            Code = "BAN",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "UNIT_TYPE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Ban",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0005-000000000003"),
+                            Code = "NHOM",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "UNIT_TYPE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Nhóm",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            Id = new Guid("b0000000-0000-0000-0005-000000000004"),
+                            Code = "BP",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            GroupCode = "UNIT_TYPE",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsHidden = false,
+                            IsSystem = true,
+                            Name = "Bộ phận",
+                            SortOrder = 4
+                        });
+                });
+
             modelBuilder.Entity("Platform.Modules.Setting.EntityFramework.Entities.Setting", b =>
                 {
                     b.Property<Guid>("Id")
@@ -333,6 +910,9 @@ namespace Sample.Migrations.Master
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
 
+                    b.Property<Guid?>("OrgId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -347,9 +927,9 @@ namespace Sample.Migrations.Master
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TenantId", "Group");
+                    b.HasIndex("TenantId", "OrgId", "Group");
 
-                    b.HasIndex("TenantId", "Key")
+                    b.HasIndex("TenantId", "OrgId", "Key")
                         .IsUnique();
 
                     b.ToTable("setting", (string)null);
@@ -486,6 +1066,47 @@ namespace Sample.Migrations.Master
                     b.ToTable("onboarding-steps", (string)null);
                 });
 
+            modelBuilder.Entity("Sample.Entities.Org", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("LockLevel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TaxCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("org", (string)null);
+                });
+
             modelBuilder.Entity("Sample.Entities.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -501,8 +1122,8 @@ namespace Sample.Migrations.Master
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
+                    b.Property<int>("LockLevel")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .IsRequired()

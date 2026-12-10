@@ -1,11 +1,11 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Platform.Modules.Files;
 using Platform.Modules.Files.API.Mapping;
 using Platform.Modules.Files.API.Models;
 using Platform.Modules.Files.Services;
 using Platform.Modules.Files.Validation;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.Files.API.Controllers;
 
@@ -17,7 +17,7 @@ namespace Platform.Modules.Files.API.Controllers;
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/files")]
-public sealed class FileController(IFileManager fileManager) : ControllerBase
+public sealed class FileController(IFileManager fileManager) : AppApiControllerBase
 {
     private static string Bucket(string? bucket) => bucket ?? string.Empty;
 
@@ -29,19 +29,10 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateCreateBucket(resolved, path);
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateCreateBucket(resolved, path).ThrowIfInvalid();
 
-        try
-        {
-            await fileManager.CreateBucketAsync(resolved, path, cancellationToken);
-            return NoContent();
-        }
-        catch (NotSupportedException ex)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented, new { message = ex.Message });
-        }
+        await fileManager.CreateBucketAsync(resolved, path, cancellationToken);
+        return NoContent();
     }
 
     [HttpPost("upload")]
@@ -54,9 +45,7 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateUpload(resolved, fileName, file?.Length);
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateUpload(resolved, fileName, file?.Length).ThrowIfInvalid();
 
         await using var stream = file!.OpenReadStream();
         await fileManager.UploadStreamAsync(
@@ -76,9 +65,7 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateDownload(resolved, fileName);
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateDownload(resolved, fileName).ThrowIfInvalid();
 
         var readResult = await fileManager.OpenReadAsync(resolved, fileName, cancellationToken);
         return File(
@@ -97,9 +84,7 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateDelete(resolved, fileName, prefix);
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateDelete(resolved, fileName, prefix).ThrowIfInvalid();
 
         if (!string.IsNullOrWhiteSpace(fileName))
         {
@@ -119,9 +104,7 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateDeleteBatch(resolved, fileNames);
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateDeleteBatch(resolved, fileNames).ThrowIfInvalid();
 
         await fileManager.DeleteFilesAsync(resolved, fileNames, cancellationToken);
         return NoContent();
@@ -136,9 +119,7 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken = default)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateView(resolved, fileName);
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateView(resolved, fileName).ThrowIfInvalid();
 
         var url = await fileManager.ViewAsync(resolved, fileName, expireTime, cancellationToken);
         return Ok(new { url });
@@ -164,21 +145,12 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateRename(FileHttpRequestMapping.ToInput(body));
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateRename(FileHttpRequestMapping.ToInput(body)).ThrowIfInvalid();
 
-        try
-        {
-            await fileManager.RenameAsync(resolved, body.Path, body.NewName, cancellationToken);
-            return string.IsNullOrEmpty(body.Path)
-                ? Ok(new { bucket = body.NewName })
-                : NoContent();
-        }
-        catch (NotSupportedException ex)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented, new { message = ex.Message });
-        }
+        await fileManager.RenameAsync(resolved, body.Path, body.NewName, cancellationToken);
+        return string.IsNullOrEmpty(body.Path)
+            ? Ok(new { bucket = body.NewName })
+            : NoContent();
     }
 
     [HttpPost("move")]
@@ -189,19 +161,10 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateMove(FileHttpRequestMapping.ToInput(body));
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateMove(FileHttpRequestMapping.ToInput(body)).ThrowIfInvalid();
 
-        try
-        {
-            await fileManager.MoveAsync(resolved, body.SourcePath, body.DestinationFolder, cancellationToken);
-            return NoContent();
-        }
-        catch (NotSupportedException ex)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented, new { message = ex.Message });
-        }
+        await fileManager.MoveAsync(resolved, body.SourcePath, body.DestinationFolder, cancellationToken);
+        return NoContent();
     }
 
     [HttpPost("move-batch")]
@@ -212,22 +175,13 @@ public sealed class FileController(IFileManager fileManager) : ControllerBase
         CancellationToken cancellationToken)
     {
         var resolved = Bucket(bucket);
-        var validation = FilePathValidator.ValidateMoveBatch(FileHttpRequestMapping.ToInput(body));
-        if (!validation.IsValid)
-            return FileApiResponses.ValidationError(validation);
+        FilePathValidator.ValidateMoveBatch(FileHttpRequestMapping.ToInput(body)).ThrowIfInvalid();
 
-        try
-        {
-            await fileManager.MoveFilesAsync(
-                resolved,
-                body.DestinationFolder,
-                body.SourcePaths,
-                cancellationToken);
-            return NoContent();
-        }
-        catch (NotSupportedException ex)
-        {
-            return StatusCode(StatusCodes.Status501NotImplemented, new { message = ex.Message });
-        }
+        await fileManager.MoveFilesAsync(
+            resolved,
+            body.DestinationFolder,
+            body.SourcePaths,
+            cancellationToken);
+        return NoContent();
     }
 }

@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Platform.DDD.Domain.Repositories;
 using Sample.Entities;
 using Sample.Persistence;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
 [ApiVersion("1.0")]
 [ApiController]
 [Route("api/v{version:apiVersion}/pagination-demo")]
-public class PaginationDemoController : ControllerBase
+public class PaginationDemoController : AppApiControllerBase
 {
     private readonly ISampleTenantUnitOfWork _unitOfWork;
 

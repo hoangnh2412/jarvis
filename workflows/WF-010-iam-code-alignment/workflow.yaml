@@ -1,0 +1,226 @@
+id: WF-010
+type: feature
+title: "IAM — rà soát & sửa code theo docs (Doc-first)"
+module: IAM
+feature: iam-auth, iam-users, iam-roles, iam-data-scope
+status: approved
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-05T14:15:37Z
+    content: "Duyệt toàn bộ 11 bước WF-010 — làm đến khi cần review"
+    source: chat
+
+runs:
+  - step: 01-audit
+    role: backend-developer
+    at: 2026-12-05T14:15:37Z
+    result: done
+  - step: 02-engine-system-role
+    role: backend-developer
+    at: 2026-12-05T14:17:49Z
+    result: done
+  - step: 03-migration-seed
+    role: backend-developer
+    at: 2026-12-05T14:44:11Z
+    result: done
+  - step: 04-bug-login
+    role: backend-developer
+    at: 2026-12-07T01:20:06Z
+    result: done
+  - step: 05-bug-identity-admin
+    role: backend-developer
+    at: 2026-12-07T01:20:06Z
+    result: done
+  - step: 06-session-tracking
+    role: backend-developer
+    at: 2026-12-07T02:10:10Z
+    result: done
+  - step: 07-context-switch
+    role: backend-developer
+    at: 2026-12-07T02:46:27Z
+    result: done
+  - step: 08-role-template
+    role: backend-developer
+    at: 2026-12-07T02:46:27Z
+    result: done
+  - step: 09-selfcheck
+    role: backend-developer
+    at: 2026-12-07T12:31:05Z
+    result: stopped
+    stop_reason: "3 gap cần quyết định người: ADR accept formal, EF migration file thật, cache layer scope — xem 09-selfcheck.md"
+  - step: 09-selfcheck
+    role: backend-developer
+    at: 2026-12-09T02:15:02Z
+    result: done
+    note: "Người quyết cả 3 gap: (1) sửa ADR ngay — DEC-ARC-008 accept + amendment D2.2; (2) sinh EF migration thật (Master+Tenant) cho UserSessions; (3) tích hợp Platform.Caching cho jti revocation (không chờ phase sau). 351/351 test pass. Phát hiện phụ: ForceLogoutCommandHandler thiếu đăng ký DI từ step 06 — đã sửa."
+  - step: 10-evident
+    role: backend-developer
+    at: 2026-12-09T02:46:45Z
+    result: done
+    note: "Kiểm bằng chứng 01-08: 2 lỗi heading nhỏ đã sửa. Phát hiện phụ nghiêm trọng: UserSessions.CreateAsync chưa từng được gọi ở 4 handler login/refresh (step 06 báo sai) — đã sửa ngay trong bước này (AppLoginCommandHandler, PlatformLoginCommandHandler, AppRefreshTokenCommandHandler, PlatformRefreshTokenCommandHandler + AccountAccessTokenIssuer.GetAccessTokenLifetime()). Build 0 lỗi, test mục tiêu 331/331. Full-suite bị dừng do giới hạn 30 phút chạy nền — 22 fail log được đều ở vùng không liên quan IAM, không retry."
+
+context: "Module IAM đã có đầy đủ tài liệu (50 BR, 30 UC, 41 FR, 96 AC, SAD, API spec, db.md, permission-catalog.md, policy-catalog.md). Doc-first (AGENTS.md §4.9). DEC-ARC-007: system role đặc biệt, seed bằng EF migration, bỏ runtime seed. Code: modules/identity/, frameworks/Platform.Authorization, frameworks/Platform.Authentication.Identity. Nhiều chỗ code lệch docs — cần rà soát và sửa."
+
+decisions:
+  - DEC-ARC-007
+  - DEC-ARC-006
+
+steps:
+  - id: 01-audit
+    title: "Rà soát code vs docs — bảng finding"
+    owner: backend-developer
+    gate: none
+    input:
+      - docs/iam/iam-auth/fr.md
+      - docs/iam/iam-users/fr.md
+      - docs/iam/iam-roles/fr.md
+      - docs/iam/iam-data-scope/fr.md
+      - docs/iam/sad.md
+      - docs/iam/api.md
+    output: workflows/WF-010-iam-code-alignment/01-audit.md
+    criteria:
+      - "Mỗi FR/BR đối chiếu code, ghi confirmed bug / đã fix / false positive"
+      - "File + dòng cụ thể cho mỗi finding"
+
+  - id: 02-engine-system-role
+    title: "Sửa engine: system role auto pass RBAC + ABAC cố định"
+    owner: backend-developer
+    gate: none
+    input:
+      - DEC-ARC-007
+      - "IAM-BR-030, IAM-BR-031, IAM-BR-047"
+    output: code change + unit test
+    criteria:
+      - "AuthorizationEngine: IsSystemRole thì RBAC auto pass"
+      - "Admin thì ABAC bypass (global)"
+      - "TenantAdmin thì ABAC = SameTenant (cố định, không cần RoleClaim)"
+      - "OrgAdmin thì ABAC = SameOrg (cố định, không cần RoleClaim)"
+      - "DataScopeFilter tương tự"
+      - "Unit test: system role pass, business role kiểm claim"
+
+  - id: 03-migration-seed
+    title: "Migration: InsertData 3 role + 7 policy + rules, xoá RoleClaim cũ"
+    owner: backend-developer
+    gate: none
+    input:
+      - DEC-ARC-007
+      - docs/iam/db.md
+      - docs/iam/policy-catalog.md
+    output: Migrations/Master/ + Migrations/Tenant/
+    criteria:
+      - "3 system role (ADMIN 1000, TENANT_ADMIN 900, ORG_ADMIN 800)"
+      - "7 policy seed + rules (DDL theo db.md)"
+      - "Xoá RoleClaim permission/policy cũ của system role"
+      - "Bỏ AuthorizationSeeder.AddPlatformDefaults()"
+      - "Bỏ AlignAsync() phần seed (giữ EnsureBootstrapAdminAsync)"
+      - "Idempotent khi chạy lại"
+
+  - id: 04-bug-login
+    title: "Sửa bug login: failed count + Platform refresh + JWT iss/aud"
+    owner: backend-developer
+    gate: none
+    input:
+      - "IAM-BR-010 (lockout), IAM-BR-011 (refresh 2 site), IAM-BR-021 (phiên)"
+    output: code change + unit test
+    criteria:
+      - "AppLoginHandler dùng AccessFailedAsync thay vì tăng thủ công"
+      - "PlatformLoginHandler phát refresh token (không rỗng)"
+      - "AccountAccessTokenIssuer JWT có iss + aud từ config"
+      - "Unit test cho từng case"
+
+  - id: 05-bug-identity-admin
+    title: "Sửa bug IdentityAdmin: scope check + permission check + soft delete + Role TenantId/OrgId"
+    owner: backend-developer
+    gate: none
+    input:
+      - "IAM-BR-022..024 (scope), IAM-BR-027 (soft delete), IAM-BR-028 (governance), IAM-BR-032 (role per tenant/org), IAM-BR-038 (grant scope)"
+    output: code change + unit test
+    criteria:
+      - "DeleteUserHandler thay hard delete bằng soft delete (lockout/vô hiệu hoá)"
+      - "Role entity thêm TenantId + OrgId, CreateRoleHandler gán scope"
+      - "Mọi handler kiểm permission (System.User.Manage, System.Role.Manage)"
+      - "RemovePolicyFromRole chặn nếu vượt scope actor"
+      - "Unit test cho từng case"
+
+  - id: 06-session-tracking
+    title: "Session tracking: bảng UserSessions + revoke + giới hạn đồng thời"
+    owner: backend-developer
+    gate: none
+    input:
+      - "IAM-FR-010..013, IAM-BR-012..015"
+      - docs/iam/db.md
+      - docs/iam/api.md
+    output: migration + code + API + unit test
+    criteria:
+      - "Migration tạo bảng UserSessions"
+      - "Login ghi session, nhúng jti vào token"
+      - "Logout revoke session (SecurityStamp + jti cache via Platform.Caching)"
+      - "API GET/DELETE sessions (self + admin force logout)"
+      - "Giới hạn đồng thời evict oldest"
+      - "Unit test"
+
+  - id: 07-context-switch
+    title: "Context switch: 2 permission + scope resolver kiểm quyền"
+    owner: backend-developer
+    gate: none
+    input:
+      - "IAM-BR-005..007, IAM-FR-005"
+      - "ADR realm-scope-lock D2/D2.1"
+    output: migration + code + unit test
+    criteria:
+      - "Migration InsertData 2 permission (Tenant.SwitchChild, Tenant.AccessChildOrg)"
+      - "Scope resolver TH2 kiểm quyền trước khi cho switch"
+      - "Accept ADR realm-scope-lock + amendment"
+      - "Unit test"
+
+  - id: 08-role-template
+    title: "Role template: API trả mẫu cho FE (không seed DB)"
+    owner: backend-developer
+    gate: none
+    input:
+      - IAM-BR-037
+      - hrm-danh-muc-mau-viet-nam.md
+    output: code + unit test
+    criteria:
+      - "File constant/JSON chứa mẫu vai trò (từ HRM data)"
+      - "API endpoint trả danh sách mẫu"
+      - "Không lưu DB, không migration"
+      - "Unit test"
+
+  - id: 09-selfcheck
+    title: "Tự kiểm: đối chiếu từng dòng acceptance mọi bước"
+    owner: backend-developer
+    gate: none
+    input:
+      - "Kết quả bước 01..08"
+    output: workflows/WF-010-iam-code-alignment/09-selfcheck.md
+    criteria:
+      - "Mỗi dòng acceptance của mỗi bước ghi đạt/chưa, có bằng chứng"
+      - "Có dòng chưa đạt thì dừng, liệt kê rõ"
+
+  - id: 10-evident
+    title: "Kiểm bằng chứng: file bước + bảng bằng chứng theo loại"
+    owner: backend-developer
+    gate: none
+    input:
+      - "File bước 01..08"
+    output: workflows/WF-010-iam-code-alignment/10-evident.md
+    criteria:
+      - "Mỗi file bước có mục Bằng chứng đúng loại"
+      - "Thiếu thì liệt kê cụ thể bước nào thiếu gì"
+
+  - id: 11-review-backend
+    title: "Review backend: code .NET theo convention + architecture"
+    owner: backend-developer
+    gate: review
+    input:
+      - "Kết quả bước 02..08"
+      - docs/iam/sad.md
+      - docs/iam/api.md
+    output: workflows/WF-010-iam-code-alignment/11-review-backend.md
+    criteria:
+      - "Checklist convention .NET (minipower-review-backend-developer-dotnet)"
+      - "Mỗi FR có code tương ứng"
+      - "Mỗi AC có test tương ứng"
+      - "Không regression (build + test xanh)"

@@ -24,6 +24,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\frameworks\Platform.DDD.Domain\Platform.DDD.Domain.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.DDD.Domain.Shared\Platform.DDD.Domain.Shared.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Permissions.Abstractions\Platform.Permissions.Abstractions.csproj" />
   </ItemGroup>
 
 </Project>

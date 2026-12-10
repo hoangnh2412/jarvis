@@ -1,0 +1,190 @@
+id: WF-002
+type: feature
+title: "Setting 3 phạm vi (Platform/Tenant/Org) + fallback + quyền bao trùm"
+module: SET
+feature: setting-ui, setting-persistence, setting-read, setting-catalog
+tier: full
+status: done
+
+runs:
+  - step: 01-plan-backend
+    role: backend-developer
+    at: 2026-12-02T16:23:28.859Z
+    done: true
+  - step: 02-plan-frontend
+    role: frontend-developer
+    at: 2026-12-02T16:30:51.284Z
+    done: true
+  - step: 03-develop-backend
+    role: backend-developer
+    at: 2026-12-02T16:34:30.977Z
+    done: true
+  - step: 04-develop-frontend
+    role: frontend-developer
+    at: 2026-12-02T17:01:09.787Z
+    done: true
+  - step: 05-unittest-backend
+    role: quality-control
+    at: 2026-12-02T17:07:01.174Z
+    done: true
+  - step: 06-autotest-e2e
+    role: quality-control
+    at: 2026-12-02T17:07:01.174Z
+    done: true
+  - step: 07-review-backend
+    role: backend-developer
+    at: 2026-12-02T17:24:04.323Z
+    done: true
+  - step: 08-review-frontend
+    role: frontend-developer
+    at: 2026-12-02T17:24:04.323Z
+    done: true
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-02T16:23:28.859Z
+    content: "Duyệt kế hoạch WF-002: 8 bước (plan BE/FE, develop BE/FE, unittest, autotest E2E, review BE/FE). Phạm vi SET 4 feature, tầng full."
+    source: chat
+  - approved_by: hoangnh
+    approved_at: 2026-12-02T18:54:12.957Z
+    content: "Review vòng 3 đạt. 0 phải sửa, 0 nên sửa. 6 điểm verify OK. Bài học LSN-001..003 (#25), LSN-005 (#26) đã đăng. Ký kết luận đạt cho bước 07-review-backend + 08-review-frontend."
+    source: chat
+
+steps:
+  - id: 01-plan-backend
+    name: plan-backend
+    owner: backend-developer
+    skill: minipower-backend-plan-dotnet
+    inputs:
+      - "docs/setting/setting-ui/br.md: SET-BR-001,006,007,014,015,016 [OK]"
+      - "docs/setting/setting-persistence/br.md: SET-BR-007,014,016 [OK]"
+      - "docs/setting/setting-read/br.md: SET-BR-001,014,015 [OK]"
+      - "docs/setting/setting-persistence/fr.md: SET-FR-003,005,006 [OK]"
+      - "docs/setting/setting-read/fr.md: SET-FR-004 [OK]"
+      - "docs/setting/setting-persistence/ac.md: SET-AC-009,020,022,026 [OK]"
+      - "docs/setting/setting-read/ac.md: SET-AC-016,027 [OK]"
+      - "Code hiện tại: modules/settings/Platform.Modules.Setting*"
+    acceptance:
+      - "Danh sách component/entity/handler/API cần thêm hoặc sửa, ≥ 1 dòng mỗi FR"
+      - "Mỗi dòng gắn trace SET-FR-* và SET-AC-*"
+      - "Gắn độ phức tạp (S/M/L) cho mỗi dòng"
+      - "Liệt kê migration DB cần thiết (entity, index, column)"
+    gate: none
+
+  - id: 02-plan-frontend
+    name: plan-frontend
+    owner: frontend-developer
+    skill: minipower-frontend-plan-react
+    inputs:
+      - "docs/setting/setting-ui/fr.md: SET-FR-001,002 [OK]"
+      - "docs/setting/setting-ui/uc.md: SET-UC-001,002,005 [OK]"
+      - "docs/setting/setting-ui/ac.md: SET-AC-001..005 [OK]"
+      - "Output bước 01-plan-backend (API mới/sửa)"
+      - "Code hiện tại: modules/settings/frontend/*, Sample/clients/web/src/*settings*"
+    acceptance:
+      - "Danh sách feature/page/component cần thêm hoặc sửa, ≥ 1 dòng mỗi FR"
+      - "Mỗi dòng gắn trace SET-UC-*/SET-FR-*/SET-AC-*"
+      - "Gắn độ phức tạp (S/M/L) cho mỗi dòng"
+    depends_on: [01-plan-backend]
+    gate: none
+
+  - id: 03-develop-backend
+    name: develop-backend
+    owner: backend-developer
+    skill: minipower-backend-entityframework-dotnet
+    inputs:
+      - "Output bước 01-plan-backend (breakdown)"
+      - "docs/setting/*/br.md, fr.md, ac.md [OK]"
+    acceptance:
+      - "ISettingEntity có property OrgId (Guid?)"
+      - "Unique index Setting: TenantId + OrgId + Key"
+      - "ISettingScope trả 3 trạng thái: Platform / Tenant / Org"
+      - "SettingManager.GetAsync fallback: Org → Tenant → Platform → default"
+      - "SettingManager.GetFormAsync hiển thị giá trị kế thừa khi phạm vi hiện tại chưa có"
+      - "SaveGroupAsync / CreateAsync / UpdateAsync / DeleteAsync hoạt động với OrgId"
+      - "IsReadOnly bypass khi caller là Admin / TenantAdmin / OrgAdmin"
+      - "PlatformSettingPermissions + TenantSettingPermissions + OrgSettingPermissions"
+      - "Quyền tenant bao trùm xuống Org (BR-016)"
+      - "EF migration tạo cột OrgId + đổi unique index"
+      - "dotnet build 0 error"
+      - "Unit test scope 3 trạng thái: ≥ 3 test mới pass"
+    depends_on: [01-plan-backend]
+    gate: none
+
+  - id: 04-develop-frontend
+    name: develop-frontend
+    owner: frontend-developer
+    skill: minipower-frontend-crud-react
+    inputs:
+      - "Output bước 02-plan-frontend (breakdown)"
+      - "Output bước 03-develop-backend (API mới)"
+      - "docs/setting/setting-ui/ac.md [OK]"
+    acceptance:
+      - "SettingConnection hỗ trợ OrgId"
+      - "SettingPage hiển thị giá trị kế thừa khi Org/Tenant chưa đặt (AC-004)"
+      - "API service gọi đúng endpoint theo phạm vi (platform/tenant/org)"
+      - "Form chỉ đọc: ẩn nút Lưu cho người dùng thường, hiện cho admin (BR-007)"
+      - "tsc --noEmit 0 error"
+    depends_on: [02-plan-frontend, 03-develop-backend]
+    gate: none
+
+  - id: 05-unittest-backend
+    name: unittest-backend
+    owner: quality-control
+    skill: minipower-test-strategy
+    inputs:
+      - "Output bước 03-develop-backend (entity, manager, scope, permissions)"
+      - "docs/setting/setting-read/ac.md: SET-AC-016,017,018,027 [OK]"
+      - "docs/setting/setting-persistence/ac.md: SET-AC-009,026 [OK]"
+      - "Code hiện tại: UnitTest/Setting/SettingScopeTests.cs"
+    acceptance:
+      - "Test scope 3 trạng thái (Platform / Tenant / Org): ≥ 3 test pass"
+      - "Test fallback chain (Org chưa có → kế thừa Tenant → Platform → default): ≥ 2 test pass"
+      - "Test IsReadOnly bypass cho admin vs reject cho người thường: ≥ 1 test pass"
+      - "Test quyền bao trùm tenant → Org: ≥ 1 test pass"
+      - "dotnet test 0 fail"
+    depends_on: [03-develop-backend]
+    gate: none
+
+  - id: 06-autotest-e2e
+    name: autotest-e2e
+    owner: quality-control
+    skill: minipower-test-strategy
+    inputs:
+      - "Output bước 03-develop-backend + 04-develop-frontend"
+      - "docs/setting/setting-ui/uc.md: SET-UC-005 [OK]"
+      - "docs/setting/setting-ui/ac.md: SET-AC-004 [OK]"
+      - "docs/setting/setting-read/ac.md: SET-AC-016 [OK]"
+      - "Code hiện tại: autotest/"
+    acceptance:
+      - "Scenario Org xem/sửa cài đặt riêng (SET-UC-005): ≥ 1 spec"
+      - "Scenario kế thừa Platform → Tenant → Org (SET-AC-004, AC-016): ≥ 1 spec"
+      - "tsc --noEmit 0 error ở autotest/"
+    depends_on: [03-develop-backend, 04-develop-frontend]
+    gate: none
+
+  - id: 07-review-backend
+    name: review-backend
+    owner: backend-developer
+    skill: minipower-review-backend-developer-dotnet
+    inputs:
+      - "Output bước 03-develop-backend"
+      - "Output bước 05-unittest-backend"
+      - "docs/setting/*/br.md, ac.md [OK]"
+    acceptance:
+      - "0 góp ý mức 'phải sửa' còn lại"
+    depends_on: [03-develop-backend, 05-unittest-backend]
+    gate: review
+
+  - id: 08-review-frontend
+    name: review-frontend
+    owner: frontend-developer
+    skill: minipower-review-frontend-developer-react
+    inputs:
+      - "Output bước 04-develop-frontend"
+      - "Output bước 06-autotest-e2e"
+      - "docs/setting/setting-ui/ac.md [OK]"
+    acceptance:
+      - "0 góp ý mức 'phải sửa' còn lại"
+    depends_on: [04-develop-frontend, 06-autotest-e2e]
+    gate: review

@@ -5,7 +5,9 @@ export {
   isAuthenticated,
   setAccessToken,
   setRefreshToken,
+  TOKEN_STORAGE_KEYS,
 } from './accessToken'
+export { currentAccessRealm, type AccessRealm } from './realm'
 export { setupSampleAccountAuth } from './setupAccountAuth'
 export { loginWithJwt } from './loginWithJwt'
 export {
@@ -23,3 +25,14 @@ export {
 } from './SampleIdentityLoginPage'
 export { SAMPLE_APP_LOGIN_PATH, isPublicLoginPath } from './loginPaths'
 export { WorkingScopeSelects } from './WorkingScopeSelects'
+export { useReadOnlySession } from './useReadOnlySession'
+export {
+  formatScopeLabel,
+  getTokenScope,
+  isScopeLocked,
+  listAppScopeOrgs,
+  listAppScopeTenants,
+  type AppScopeOrg,
+  type AppScopeTenant,
+  type TokenScope,
+} from './appScopeCatalog'

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Platform.Authentication.Identity.Domain;
+using Platform.Authentication.Realms;
 using Platform.Authorization.EntityFramework.Persistence;
 using Platform.DDD.Application;
 using Platform.DDD.Domain.Repositories;
@@ -16,6 +17,7 @@ using Platform.Modules.Account.Api.Extensions;
 using Platform.Modules.Account.DependencyInjection;
 using Platform.Modules.IdentityAdmin.Abstractions;
 using Platform.Modules.IdentityAdmin.Api.Extensions;
+using Platform.Host.Authorization;
 using Platform.Modules.IdentityAdmin.Authorization;
 using Platform.Modules.IdentityAdmin.DependencyInjection;
 using Platform.Modules.IdentityAdmin.Services;
@@ -23,7 +25,9 @@ using Platform.Multitenancy;
 using Platform.OrgStructure.Api.Extensions;
 using Platform.OrgStructure.EntityFramework.Extensions;
 using Platform.OrgStructure.EntityFramework.Persistence;
+using Platform.OrgStructure.EntityFramework.Services;
 using Platform.OrgStructure.Extensions;
+using Platform.OrgStructure.Services;
 using Platform.Tenants.Services;
 
 namespace Platform.Host.Extensions;
@@ -50,15 +54,17 @@ public static class PlatformHostExtensions
         builder.AddCoreApplication();
         builder.Services.AddIdentityAdminApplication();
         builder.Services.AddIdentityAdminApi();
+        var assemblies = PlatformPermissionAssemblies.Default
+            .Concat(permissionAssemblies)
+            .Distinct()
+            .ToArray();
+
+        builder.Services.AddRealmAuthorization();
+        builder.Services.AddPlatformCatalogAuthorizationPolicies(assemblies);
         builder.Services
             .AddIdentityCore<User>(options => options.User.RequireUniqueEmail = false)
             .AddRoles<Role>()
             .AddEntityFrameworkStores<TIdentityContext>();
-
-        var assemblies = new[] { typeof(SystemPermissions).Assembly }
-            .Concat(permissionAssemblies)
-            .Distinct()
-            .ToArray();
 
         builder.Services.TryAddSingleton<IPermissionCatalogProvider>(_ =>
             new DefaultPermissionCatalogProvider(
@@ -77,18 +83,12 @@ public static class PlatformHostExtensions
         where TTenantContext : DbContext
         where TUnitOfWork : class, IUnitOfWork
     {
-        builder.AddPlatformOrgStructure<OrgUnit, LegalEntity, JobTitle, OrgChartPosition>()
-            .UseEntityFramework<OrgUnit, LegalEntity, JobTitle, OrgChartPosition, TUnitOfWork>();
+        builder.AddPlatformOrgStructure<OrgUnit, LegalEntity>()
+            .UseEntityFramework<OrgUnit, LegalEntity, TUnitOfWork>();
 
-        builder.AddOrgStructureCatalogs<
-            OrgUnitType,
-            JobGrade,
-            JobPosition,
-            OrgUnitMember,
-            OrgUnit,
-            JobTitle,
-            LegalEntity>();
-
+        builder.Services.AddScoped<ILegalEntityProfileService, LegalEntityProfileService<LegalEntity>>();
+        builder.Services.AddScoped<IOrgUnitMemberService, OrgUnitMemberService<OrgUnitMember, OrgUnit>>();
+        builder.Services.AddScoped<IOrgUserScopeService, OrgUserScopeService>();
         builder.Services.AddOrgStructureApi();
 
         builder.Services.AddScoped<IOrgStructureDbContextProvider>(serviceProvider =>

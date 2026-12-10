@@ -44,9 +44,9 @@ function unwrap<T>(body: unknown, fallback: string): T {
   if (typeof body === 'object' && body !== null && 'code' in body) {
     const platform = body as PlatformResponse<T>
     if (platform.data == null) {
-      throw new Error(
-        platform.error?.systemMessage || platform.error?.message || fallback,
-      )
+      // Envelope lỗi: ném nguyên body để page hiện `[code] message` của backend.
+      if (platform.error) throw platform
+      throw new Error(fallback)
     }
     return platform.data
   }
@@ -186,7 +186,10 @@ async function postStudentImport(
   }
 
   if (isLegacyEnvelope(body)) {
-    if (body.data == null) throw new Error(body.message || 'Import thất bại')
+    if (body.data == null) {
+      if (body.message) throw body
+      throw new Error('Import thất bại')
+    }
     const result = mapImportResult(body.data as Record<string, unknown>)
     return { result, message: body.message, status: response.status }
   }

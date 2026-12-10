@@ -4,8 +4,6 @@ import {
   getTenantCreatePath,
   getTenantDetailPath,
   getTenantEditPath,
-  getTenantConnectionsPath,
-  getTenantDomainsPath,
   type TenantRouteKey,
 } from './paths'
 import {
@@ -20,8 +18,6 @@ export {
   getTenantCreatePath,
   getTenantDetailPath,
   getTenantEditPath,
-  getTenantConnectionsPath,
-  getTenantDomainsPath,
 } from './paths'
 export {
   configureTenantNavigate,
@@ -49,16 +45,6 @@ export function getTenantRouteList(): TenantRouteItem[] {
       titleKey: 'tenant.routes.detail',
     },
     { id: 'edit', path: TENANT_ROUTES.edit, titleKey: 'tenant.routes.edit' },
-    {
-      id: 'connections',
-      path: TENANT_ROUTES.connections,
-      titleKey: 'tenant.routes.connections',
-    },
-    {
-      id: 'domains',
-      path: TENANT_ROUTES.domains,
-      titleKey: 'tenant.routes.domains',
-    },
   ]
 }
 
@@ -67,8 +53,6 @@ export const tenantPaths = {
   create: getTenantCreatePath,
   detail: getTenantDetailPath,
   edit: getTenantEditPath,
-  connections: getTenantConnectionsPath,
-  domains: getTenantDomainsPath,
   navigate: navigateTenant,
   configure: configureTenantNavigate,
 } as const

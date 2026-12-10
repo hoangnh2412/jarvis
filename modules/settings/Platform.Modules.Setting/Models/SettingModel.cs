@@ -35,4 +35,7 @@ public sealed class SettingModel
 
     /// <summary>True nếu không cho sửa/xóa giá trị.</summary>
     public bool IsReadOnly { get; init; }
+
+    /// <summary>Org sở hữu giá trị. Null = tenant-level hoặc platform-level.</summary>
+    public Guid? OrgId { get; init; }
 }

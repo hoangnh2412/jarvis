@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Platform.Modules.ImportExport.Domain.Constants;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.ImportExport.API.Controllers;
 
@@ -15,7 +16,7 @@ namespace Platform.Modules.ImportExport.API.Controllers;
 public sealed class ImportExportEntitiesController(
     IImportExportSchemaService schemaService,
     ILogger<ImportExportEntitiesController> logger)
-    : ControllerBase
+    : AppApiControllerBase
 {
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<ImportExportEntitySummary>>(StatusCodes.Status200OK)]

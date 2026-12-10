@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.OrgStructure.EntityFramework.Persistence;
 using Platform.OrgStructure.Models;
 using Platform.OrgStructure.Services;
@@ -43,7 +44,7 @@ public sealed class LegalEntityProfileService<TLegalEntity>(
         var db = dbProvider.DbContext;
         var entity = await db.Set<TLegalEntity>().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             .ConfigureAwait(false)
-            ?? throw new KeyNotFoundException("Không tìm thấy pháp nhân.");
+            ?? throw new NotFoundException(OrgStructureErrorCode.LegalEntityNotFound);
 
         entity.DetailsJson = profile is null
             ? null

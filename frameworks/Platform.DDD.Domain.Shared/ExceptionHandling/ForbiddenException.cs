@@ -13,10 +13,20 @@ public class ForbiddenException : BusinessException
         string code,
         string? systemMessage = null,
         Exception? innerException = null)
-        : base(code, ErrorCodeHelper.GetMessage(code), systemMessage, innerException)
+        : base(code, systemMessage, innerException)
     {
         HResult = int.Parse(code);
         Code = code;
         SystemMessage = systemMessage;
+    }
+
+    /// <summary>Câu = <c>Description</c> của <paramref name="code"/> điền <paramref name="messageArgs"/> vào <c>{0}</c>, <c>{1}</c>…</summary>
+    public ForbiddenException(
+        string code,
+        ErrorMessageArgs messageArgs,
+        string? systemMessage = null,
+        Exception? innerException = null)
+        : base(code, messageArgs, systemMessage, innerException)
+    {
     }
 }

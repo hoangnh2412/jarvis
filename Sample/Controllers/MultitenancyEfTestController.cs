@@ -1,3 +1,5 @@
+using Platform.Tenants.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Asp.Versioning;
 using Platform.DDD.Domain.DataStorages;
 using Platform.DDD.Domain.Repositories;
@@ -6,14 +8,18 @@ using Microsoft.EntityFrameworkCore;
 using Sample.Entities;
 using Sample.Multitenancy;
 using Sample.Persistence;
+using Sample.Services;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
 [ApiVersion("2.0")]
-[Route("api/v{version:apiVersion}/tests/ef-multitenancy")]
-public class MultitenancyEfTestController : ControllerBase
+// Demo ORM thao tác bảng tenant trên Master ⇒ chỉ site Platform (ADR 2026-11-19 realm-scope-lock D1, D3).
+[Route("api/v{version:apiVersion}/platform/demo/tests/ef-multitenancy")]
+[Authorize(Policy = PlatformTenantPermissions.Manage)]
+public class MultitenancyEfTestController : PlatformApiControllerBase
 {
     [HttpGet("http/master")]
     [MapToApiVersion(2.0)]
@@ -62,11 +68,10 @@ public class MultitenancyEfTestController : ControllerBase
         [FromServices] ITenantIdResolverFactory tenantIdResolverFactory,
         CancellationToken cancellationToken)
     {
-        var tenantId = await tenantIdResolverFactory.GetTenantIdAsync(cancellationToken).ConfigureAwait(false);
-        if (!tenantId.HasValue)
-            throw new Exception("Send header X-Tenant-Id with the tenant Guid registered in Master.Tenant.");
+        var tenantId = SampleRequestGuard.RequireTenantHeader(
+            await tenantIdResolverFactory.GetTenantIdAsync(cancellationToken).ConfigureAwait(false));
 
-        await uowTenant.SwitchDbContextAsync(tenantId.Value, cancellationToken).ConfigureAwait(false);
+        await uowTenant.SwitchDbContextAsync(tenantId, cancellationToken).ConfigureAwait(false);
 
         var repoTenant = await uowMaster.GetRepositoryAsync<IRepository<Tenant>>(cancellationToken);
         var tenants = await repoTenant.GetQuery().ToListAsync(cancellationToken: cancellationToken);
@@ -82,7 +87,7 @@ public class MultitenancyEfTestController : ControllerBase
             {
                 Id = studentId,
                 Name = "Test Student",
-                TenantId = tenantId.Value,
+                TenantId = tenantId,
             }, cancellationToken);
         }
         else

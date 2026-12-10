@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate } from 'react-router-dom'
-import { Loading } from '@platform/core'
-import { getIdentityConfig } from '../config'
+import { Loading, getErrorMessage } from '@platform/core'
+import { getIdentityConfig, getIdentityRealm } from '../config'
 import { useCurrentUser } from '../hooks/useAuth'
+import { DEFAULT_IDENTITY_ROUTES } from '../routes'
 import { authService, hasPermission, SHELL_ACCESS } from '../session'
 
 export type RequireAuthProps = {
@@ -19,30 +20,36 @@ export type RequireAuthProps = {
  * Giữ cổng xác thực của SPA ở mức shell; API vẫn phải tự kiểm tra quyền vì client chạy trên máy người dùng.
  */
 export function RequireAuth({ children, loginTo, renderForbidden, renderSessionError }: RequireAuthProps) {
-  const token = authService.getAccessToken()
-  const session = authService.getStoredSession()
+  // Chỉ xét phiên của realm trang đang mở; phiên realm kia không tính.
+  const realm = getIdentityRealm()
+  const token = authService.getAccessToken(realm)
+  const session = authService.getStoredSession(realm)
   const currentUserQuery = useCurrentUser()
+  // Tenant đang làm việc chỉ có ở phiên App; phiên Platform không có phạm vi tenant (ADR realm-scope-lock D2).
+  const alignTenant = realm === 'app'
   const platformTenantQuery = useQuery({
-    queryKey: ['auth', 'platform-tenant'],
+    queryKey: ['auth', 'platform-tenant', realm],
     queryFn: () => authService.alignPlatformTenant(),
-    enabled: Boolean(token && session?.isAuthenticated),
+    enabled: alignTenant && Boolean(token && session?.isAuthenticated),
     staleTime: 60_000,
   })
   if (!token || !session?.isAuthenticated) {
-    return <Navigate to={loginTo ?? getIdentityConfig().loginPath} replace />
+    const realmLoginPath = realm === 'platform' ? DEFAULT_IDENTITY_ROUTES.platformLogin : getIdentityConfig().loginPath
+    return <Navigate to={loginTo ?? realmLoginPath} replace />
   }
 
-  if (platformTenantQuery.isPending) {
+  if (alignTenant && platformTenantQuery.isPending) {
     return <Loading label="Đang đồng bộ phiên làm việc..." fullScreen size="lg" />
   }
 
-  if (platformTenantQuery.isError) {
+  if (alignTenant && platformTenantQuery.isError) {
     return renderSessionError ? (
       <>{renderSessionError()}</>
     ) : (
-      <p className="p-6 text-sm text-red-600" role="alert">
-        Không nối được phiên làm việc với API. Đăng xuất rồi đăng nhập lại.
-      </p>
+      <div className="p-6 text-sm text-red-600" role="alert">
+        <p className="m-0">{getErrorMessage(platformTenantQuery.error, 'Không nối được phiên làm việc với API.')}</p>
+        <p className="mb-0 mt-1">Đăng xuất rồi đăng nhập lại.</p>
+      </div>
     )
   }
 

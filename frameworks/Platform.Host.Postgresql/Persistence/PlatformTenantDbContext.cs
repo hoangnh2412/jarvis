@@ -25,19 +25,14 @@ public class PlatformTenantDbContext : IdentityDbContextBase
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.ApplyPlatformOrgStructure<OrgUnit, LegalEntity, JobTitle, OrgChartPosition>();
-        modelBuilder.ApplyPlatformOrgCatalog<OrgUnitType, JobGrade, JobPosition, OrgUnitMember>();
+        modelBuilder.ApplyPlatformOrgStructure<OrgUnit, LegalEntity>();
+        modelBuilder.ApplyPlatformOrgMember<OrgUnitMember>();
         modelBuilder.Entity<OrgUnit>().ToTable("org_structure_unit");
         modelBuilder.Entity<LegalEntity>(entity =>
         {
             entity.ToTable("org_structure_legal_entity");
             entity.Property(item => item.DetailsJson);
         });
-        modelBuilder.Entity<JobTitle>().ToTable("org_structure_job_title");
-        modelBuilder.Entity<OrgChartPosition>().ToTable("org_structure_position");
-        modelBuilder.Entity<OrgUnitType>().ToTable("org_structure_unit_type");
-        modelBuilder.Entity<JobGrade>().ToTable("org_structure_job_grade");
-        modelBuilder.Entity<JobPosition>().ToTable("org_structure_job_position");
         modelBuilder.Entity<OrgUnitMember>().ToTable("org_structure_unit_member");
     }
 }

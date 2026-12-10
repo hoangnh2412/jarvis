@@ -1,3 +1,5 @@
+using Sample.ErrorCodes;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Microsoft.EntityFrameworkCore;
 using Platform.Authentication.Basic;
 using Platform.DDD.Domain.Services;
@@ -21,7 +23,7 @@ public sealed class BasicAuthDbCredentialProvider(IServiceScopeFactory scopeFact
         await using var scope = scopeFactory.CreateAsyncScope();
         var currentTenant = scope.ServiceProvider.GetRequiredService<ICurrentTenant<CurrentTenantInfo>>();
         var tenantId = await currentTenant.GetIdAsync(cancellationToken)
-            ?? throw new InvalidOperationException("Tenant is required for Basic authentication. Send a valid tenant (e.g. X-Tenant-Id header).");
+            ?? throw new BadRequestException(SampleErrorCode.BasicAuthTenantRequired);
 
         var db = scope.ServiceProvider.GetRequiredService<SampleTenantDbContext>();
 

@@ -33,6 +33,7 @@
     <ProjectReference Include="..\Platform.Multitenancy\Platform.Multitenancy.csproj" />
     <ProjectReference Include="..\Platform.ORM.EntityFramework\Platform.ORM.EntityFramework.csproj" />
     <ProjectReference Include="..\..\modules\identity\Platform.Modules.IdentityAdmin\Platform.Modules.IdentityAdmin.csproj" />
+    <ProjectReference Include="..\..\modules\settings\Platform.Modules.Setting\Platform.Modules.Setting.csproj" />
     <ProjectReference Include="..\..\modules\identity\Platform.Modules.IdentityAdmin.Api\Platform.Modules.IdentityAdmin.Api.csproj" />
     <ProjectReference Include="..\..\modules\identity\Platform.Modules.Account\Platform.Modules.Account.csproj" />
     <ProjectReference Include="..\..\modules\identity\Platform.Modules.Account.Api\Platform.Modules.Account.Api.csproj" />

@@ -16,7 +16,7 @@ public sealed class RequestOrgUnitScope
 {
     public Guid OrganizationalUnitId { get; init; }
 
-    public string UnitType { get; init; } = string.Empty;
+    public Guid UnitTypeCatalogItemId { get; init; }
 
     public string Path { get; init; } = string.Empty;
 }

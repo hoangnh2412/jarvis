@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Tenants;
 
 namespace Platform.Tenants.EntityFramework.Extensions;
@@ -16,7 +17,10 @@ public static class TenantModelBuilderExtensions
             builder.HasKey(tenant => tenant.Id);
             builder.Property(tenant => tenant.Code).HasMaxLength(TenantCatalogLimits.CodeMaxLength).IsRequired();
             builder.Property(tenant => tenant.Name).HasMaxLength(TenantCatalogLimits.NameMaxLength).IsRequired();
-            builder.Property(tenant => tenant.IsActive).IsRequired();
+            builder.Property(tenant => tenant.LockLevel)
+                .HasConversion<int>()
+                .HasDefaultValue(CatalogLockLevel.None)
+                .IsRequired();
             builder.Property(tenant => tenant.ParentId).HasColumnName("parent_id");
             builder.Property(tenant => tenant.ConnectionString)
                 .HasMaxLength(TenantCatalogLimits.ConnectionStringMaxLength)

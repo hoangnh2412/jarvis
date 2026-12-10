@@ -1,7 +1,6 @@
-using Microsoft.EntityFrameworkCore;
-using Platform.DDD.Domain.Repositories;
-using Sample.Entities;
-using Sample.Persistence;
+using Platform.DDD.Domain.Shared.Enums;
+using Platform.Orgs.Abstractions;
+using Platform.Tenants.Services;
 
 namespace Sample.Authentication;
 
@@ -9,21 +8,19 @@ public sealed record LoginScopeOption(Guid Id, string Code, string Name);
 
 /// <summary>
 /// Danh mục tenant/org cho màn đăng nhập. Path nằm dưới <c>/api/v{version}/authentication</c> nên không cần working org.
+/// Ẩn tenant/org có mức khoá thật là khoá đọc-ghi (ADR 2026-11-19 realm-scope-lock D4); chỉ trả Id, Code, Name.
 /// </summary>
 public sealed class SampleLoginCatalogService(
-    ISampleMasterUnitOfWork master,
-    ISampleTenantUnitOfWork tenants)
+    ITenantManager tenants,
+    IOrgCatalog orgs)
 {
     public async Task<IReadOnlyList<LoginScopeOption>> ListTenantsAsync(CancellationToken cancellationToken)
     {
-        var repo = await master.GetRepositoryAsync<IRepository<Tenant>>(cancellationToken).ConfigureAwait(false);
-        var rows = await repo.GetQuery()
-            .OrderBy(row => row.Id)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var rows = await tenants.ListAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return rows
-            .Where(row => row.IsActive)
+            .Where(row => row.EffectiveLockLevel != CatalogLockLevel.ReadWrite)
+            .OrderBy(row => row.Id)
             .Select(row => new LoginScopeOption(row.Id, row.Code, string.IsNullOrWhiteSpace(row.Name) ? row.Code : row.Name))
             .ToArray();
     }
@@ -32,22 +29,15 @@ public sealed class SampleLoginCatalogService(
         Guid tenantId,
         CancellationToken cancellationToken)
     {
-        var masterRepo = await master.GetRepositoryAsync<IRepository<Tenant>>(cancellationToken).ConfigureAwait(false);
-        var known = await masterRepo.GetQuery()
-            .AnyAsync(row => row.Id == tenantId, cancellationToken)
-            .ConfigureAwait(false);
-        if (!known)
+        var tenant = await tenants.GetByIdAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        var hidden = tenant is null || tenant.EffectiveLockLevel == CatalogLockLevel.ReadWrite;
+        if (hidden)
             return [];
 
-        await tenants.SwitchDbContextAsync(tenantId, cancellationToken).ConfigureAwait(false);
-        var repo = await tenants.GetRepositoryAsync<IRepository<Sample.Entities.Org>>(cancellationToken).ConfigureAwait(false);
-        var rows = await repo.GetQuery()
-            .Where(row => row.IsActive)
-            .OrderBy(row => row.Code)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-
+        var rows = await orgs.ListAsync(tenantId, cancellationToken: cancellationToken).ConfigureAwait(false);
         return rows
+            .Where(row => row.EffectiveLockLevel != CatalogLockLevel.ReadWrite)
+            .OrderBy(row => row.Code, StringComparer.Ordinal)
             .Select(row => new LoginScopeOption(row.Id, row.Code, row.Name))
             .ToArray();
     }

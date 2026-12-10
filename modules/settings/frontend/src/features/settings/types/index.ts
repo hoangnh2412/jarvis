@@ -31,13 +31,24 @@ export type SettingFormItem = {
   isEncrypted: boolean
   value: string
   isPersisted: boolean
+  /** Phạm vi kế thừa giá trị: "Platform" | "Tenant" | null (phạm vi hiện tại đã persist). */
+  inheritedFrom?: string | null
 }
 
 export type SettingConnection = {
   apiBase: string
   tenantId: string
   apiKey: string
-  headers?: Record<string, string>
+  /** Header thêm cho mỗi request; truyền hàm để lấy giá trị mới mỗi lần gọi (vd. Bearer token sau khi làm mới). */
+  headers?: Record<string, string> | (() => Record<string, string>)
+  /** `false` cho site Platform: cấu hình Platform không thuộc tenant nào (ADR 2026-11-19 D6). Mặc định `true`. */
+  requiresTenant?: boolean
+  /** Org ID cho phạm vi Org — khi có, API service gửi header `X-Org-Id`. */
+  orgId?: string
+  /** `true` khi người dùng không có quyền Manage — ẩn nút Lưu, disable control ghi. */
+  readOnly?: boolean
+  /** `true` khi caller là Admin / TenantAdmin / OrgAdmin — cho phép sửa mục chỉ đọc (SET-BR-007). */
+  isAdmin?: boolean
 }
 
 export type SettingOption = {

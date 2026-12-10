@@ -1,4 +1,5 @@
 using Platform.DDD.Domain.Services;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Orgs.Mapping;
 using Platform.Orgs.Models;
@@ -42,7 +43,7 @@ public sealed class OrgCatalogReader<TOrg, TTenant, TReadModel> : IOrgCatalogRea
         CancellationToken cancellationToken = default)
     {
         var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
-        return await ListAsync(tenantId, query?.IsActive, query?.Search, cancellationToken).ConfigureAwait(false);
+        return await ListAsync(tenantId, query?.LockLevel, query?.Search, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<TReadModel?> GetAsync(
@@ -68,11 +69,11 @@ public sealed class OrgCatalogReader<TOrg, TTenant, TReadModel> : IOrgCatalogRea
 
     public async Task<IReadOnlyList<TReadModel>> ListAsync(
         Guid tenantId,
-        bool? isActive = null,
+        CatalogLockLevel? lockLevel = null,
         string? search = null,
         CancellationToken cancellationToken = default)
     {
-        var entities = await _store.ListAsync(tenantId, isActive, search, cancellationToken).ConfigureAwait(false);
+        var entities = await _store.ListAsync(tenantId, lockLevel, search, cancellationToken).ConfigureAwait(false);
         return entities.Select(_mapper.Map).ToArray();
     }
 

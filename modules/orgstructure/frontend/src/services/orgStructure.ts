@@ -2,6 +2,7 @@ import { orgHttp } from '../http'
 import { beginOrgStructureFilterLoad } from './orgStructureFilterGate'
 
 const API = '/api/v1/org-structure'
+const CAT_API = '/api/v1/catalogs'
 
 export const orgStructureQueryKeys = {
   abacFilter: ['org-structure', 'abac-filter'] as const,
@@ -32,10 +33,10 @@ export type OrgUnit = {
   parentId: string | null
   code: string
   name: string
-  unitType: string
+  unitTypeCatalogItemId: string
   sortOrder: number
   isActive: boolean
-  legalEntityId: string | null
+  businessProfileId: string | null
   path: string
 }
 
@@ -66,7 +67,7 @@ export type LegalEntity = {
   id: string
   code: string
   name: string
-  taxId: string | null
+  taxCode: string
   isActive: boolean
   profile?: LegalEntityProfile
 }
@@ -74,10 +75,11 @@ export type LegalEntity = {
 export type LegalEntityWriteInput = {
   code: string
   name: string
-  taxId?: string
+  taxCode: string
   profile?: LegalEntityProfile
 }
 
+/** @deprecated Use EffectiveCatalogItem from @platform/catalog */
 export type OrgUnitTypeCatalogItem = {
   id: string
   code: string
@@ -86,6 +88,7 @@ export type OrgUnitTypeCatalogItem = {
   sortOrder: number
 }
 
+/** @deprecated Use EffectiveCatalogItem from @platform/catalog */
 export type JobPositionCatalogItem = {
   id: string
   code: string
@@ -93,6 +96,7 @@ export type JobPositionCatalogItem = {
   sortOrder: number
 }
 
+/** @deprecated Use EffectiveCatalogItem from @platform/catalog */
 export type JobGradeCatalogItem = {
   id: string
   code: string
@@ -100,6 +104,7 @@ export type JobGradeCatalogItem = {
   sortOrder: number
 }
 
+/** @deprecated Use EffectiveCatalogItem from @platform/catalog */
 export type JobTitleCatalogItem = {
   id: string
   code: string
@@ -145,17 +150,17 @@ function idText(value: unknown): string {
 
 function mapUnit(raw: Record<string, unknown>): OrgUnit {
   const parent = raw.parentId ?? raw.ParentId
-  const legal = raw.legalEntityId ?? raw.LegalEntityId
+  const bpf = raw.businessProfileId ?? raw.BusinessProfileId
   return {
     id: idText(raw.id ?? raw.Id),
     orgId: idText(raw.orgId ?? raw.OrgId),
     parentId: parent ? idText(parent) : null,
     code: text(raw.code ?? raw.Code),
     name: text(raw.name ?? raw.Name),
-    unitType: text(raw.unitType ?? raw.UnitType),
+    unitTypeCatalogItemId: idText(raw.unitTypeCatalogItemId ?? raw.UnitTypeCatalogItemId),
     sortOrder: Number(raw.sortOrder ?? raw.SortOrder ?? 0),
     isActive: Boolean(raw.isActive ?? raw.IsActive ?? true),
-    legalEntityId: legal ? String(legal) : null,
+    businessProfileId: bpf ? String(bpf) : null,
     path: text(raw.path ?? raw.Path),
   }
 }
@@ -181,17 +186,17 @@ export async function listOrgUnits(): Promise<OrgUnit[]> {
 export async function createOrgUnit(input: {
   code: string
   name: string
-  unitType: string
+  unitTypeCatalogItemId: string
   parentId?: string | null
-  legalEntityId?: string | null
+  businessProfileId?: string | null
   sortOrder?: number
 }): Promise<OrgUnit> {
   const payload = await orgHttp.post<Record<string, unknown>>(`${API}/units`, {
     code: input.code,
     name: input.name,
-    unitType: input.unitType,
+    unitTypeCatalogItemId: input.unitTypeCatalogItemId,
     parentId: input.parentId || null,
-    legalEntityId: input.legalEntityId || null,
+    businessProfileId: input.businessProfileId || null,
     sortOrder: input.sortOrder ?? 0,
   })
   return mapUnit(payload)
@@ -202,17 +207,17 @@ export async function updateOrgUnit(
   input: {
     code: string
     name: string
-    unitType: string
-    legalEntityId?: string | null
+    unitTypeCatalogItemId: string
+    businessProfileId?: string | null
     sortOrder?: number
   },
 ): Promise<OrgUnit> {
   const payload = await orgHttp.put<Record<string, unknown>>(`${API}/units/${id}`, {
     code: input.code.trim(),
     name: input.name.trim(),
-    unitType: input.unitType,
+    unitTypeCatalogItemId: input.unitTypeCatalogItemId,
     sortOrder: input.sortOrder ?? 0,
-    legalEntityId: input.legalEntityId || null,
+    businessProfileId: input.businessProfileId || null,
   })
   return mapUnit(payload)
 }
@@ -227,51 +232,70 @@ export async function setOrgUnitActive(id: string, isActive: boolean): Promise<O
   return mapUnit(payload)
 }
 
-function mapUnitTypeCatalogItem(raw: Record<string, unknown>): OrgUnitTypeCatalogItem {
+// ── Catalog helpers (calling CAT API — migrate to @platform/catalog) ──
+
+function parseMetadataIcon(metadataJson: unknown): string {
+  if (typeof metadataJson !== 'string' || !metadataJson) return 'circle'
+  try {
+    const parsed = JSON.parse(metadataJson)
+    return typeof parsed?.icon === 'string' ? parsed.icon : 'circle'
+  } catch {
+    return 'circle'
+  }
+}
+
+function mapCatalogItemToUnitType(raw: Record<string, unknown>): OrgUnitTypeCatalogItem {
   return {
     id: text(raw.id ?? raw.Id),
     code: text(raw.code ?? raw.Code),
     name: text(raw.name ?? raw.Name),
-    icon: text(raw.icon ?? raw.Icon) || 'circle',
+    icon: parseMetadataIcon(raw.metadataJson ?? raw.MetadataJson),
     sortOrder: Number(raw.sortOrder ?? raw.SortOrder ?? 0),
   }
 }
 
+/** @deprecated Use listItems('UNIT_TYPE') from @platform/catalog */
 export async function listUnitTypes(): Promise<OrgUnitTypeCatalogItem[]> {
-  const payload = await orgHttp.get<unknown[]>(`${API}/unit-types`)
-  if (!Array.isArray(payload)) throw new Error('API cơ cấu không trả về danh sách.')
+  const payload = await orgHttp.get<unknown[]>(`${CAT_API}/UNIT_TYPE/items`)
+  if (!Array.isArray(payload)) throw new Error('API danh mục không trả về danh sách.')
   return payload
-    .map((row) => {
-      if (typeof row === 'string') {
-        return { id: '', code: row, name: row, icon: 'circle', sortOrder: 0 }
-      }
-      if (row && typeof row === 'object') {
-        return mapUnitTypeCatalogItem(row as Record<string, unknown>)
-      }
-      return null
-    })
-    .filter((item): item is OrgUnitTypeCatalogItem => Boolean(item?.code))
+    .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
+    .map(mapCatalogItemToUnitType)
+    .filter((item) => item.code)
 }
 
+/** @deprecated Use createItem('UNIT_TYPE', data) from @platform/catalog */
 export async function createOrgUnitType(input: {
   code: string
   name: string
   icon: string
 }): Promise<OrgUnitTypeCatalogItem> {
-  const payload = await orgHttp.post<Record<string, unknown>>(`${API}/unit-types`, input)
-  return mapUnitTypeCatalogItem(payload)
+  const payload = await orgHttp.post<Record<string, unknown>>(`${CAT_API}/UNIT_TYPE/items`, {
+    code: input.code,
+    name: input.name,
+    metadata: JSON.stringify({ icon: input.icon }),
+  })
+  return mapCatalogItemToUnitType(payload)
 }
 
+/** @deprecated Use updateItem('UNIT_TYPE', code, data) from @platform/catalog */
 export async function updateOrgUnitType(
-  id: string,
+  code: string,
   input: { code: string; name: string; icon: string },
 ): Promise<OrgUnitTypeCatalogItem> {
-  const payload = await orgHttp.put<Record<string, unknown>>(`${API}/unit-types/${id}`, input)
-  return mapUnitTypeCatalogItem(payload)
+  const payload = await orgHttp.put<Record<string, unknown>>(
+    `${CAT_API}/UNIT_TYPE/items/${encodeURIComponent(code)}`,
+    {
+      name: input.name,
+      metadata: JSON.stringify({ icon: input.icon }),
+    },
+  )
+  return mapCatalogItemToUnitType(payload)
 }
 
-export async function deleteOrgUnitType(id: string): Promise<void> {
-  await orgHttp.delete(`${API}/unit-types/${id}`)
+/** @deprecated Use deleteItem('UNIT_TYPE', code) from @platform/catalog */
+export async function deleteOrgUnitType(code: string): Promise<void> {
+  await orgHttp.delete(`${CAT_API}/UNIT_TYPE/items/${encodeURIComponent(code)}`)
 }
 
 export async function listLegalEntities(): Promise<LegalEntity[]> {
@@ -314,7 +338,7 @@ function mapLegalEntity(raw: Record<string, unknown>): LegalEntity {
     id: text(raw.id ?? raw.Id),
     code: text(raw.code ?? raw.Code),
     name: text(raw.name ?? raw.Name),
-    taxId: raw.taxId || raw.TaxId ? String(raw.taxId ?? raw.TaxId) : null,
+    taxCode: text(raw.taxCode ?? raw.TaxCode),
     isActive: Boolean(raw.isActive ?? raw.IsActive ?? true),
     profile: profileRaw && typeof profileRaw === 'object'
       ? mapLegalEntityProfile(profileRaw as Record<string, unknown>)
@@ -381,7 +405,7 @@ export async function setUserOrgScope(userId: string, organizationalUnitId: stri
   })
 }
 
-function mapJobPosition(raw: Record<string, unknown>): JobPositionCatalogItem {
+function mapCatalogItemToJobPosition(raw: Record<string, unknown>): JobPositionCatalogItem {
   return {
     id: text(raw.id ?? raw.Id),
     code: text(raw.code ?? raw.Code),
@@ -390,7 +414,7 @@ function mapJobPosition(raw: Record<string, unknown>): JobPositionCatalogItem {
   }
 }
 
-function mapJobGrade(raw: Record<string, unknown>): JobGradeCatalogItem {
+function mapCatalogItemToJobGrade(raw: Record<string, unknown>): JobGradeCatalogItem {
   return {
     id: text(raw.id ?? raw.Id),
     code: text(raw.code ?? raw.Code),
@@ -399,7 +423,7 @@ function mapJobGrade(raw: Record<string, unknown>): JobGradeCatalogItem {
   }
 }
 
-function mapJobTitle(raw: Record<string, unknown>): JobTitleCatalogItem {
+function mapCatalogItemToJobTitle(raw: Record<string, unknown>): JobTitleCatalogItem {
   return {
     id: text(raw.id ?? raw.Id),
     code: text(raw.code ?? raw.Code),
@@ -426,30 +450,33 @@ function mapOrgUnitMember(raw: Record<string, unknown>): OrgUnitMember {
   }
 }
 
+/** @deprecated Use listItems('JOB_POSITION') from @platform/catalog */
 export async function listJobPositions(): Promise<JobPositionCatalogItem[]> {
-  const payload = await orgHttp.get<unknown[]>(`${API}/job-positions`)
-  if (!Array.isArray(payload)) throw new Error('API cơ cấu không trả về danh sách.')
+  const payload = await orgHttp.get<unknown[]>(`${CAT_API}/JOB_POSITION/items`)
+  if (!Array.isArray(payload)) throw new Error('API danh mục không trả về danh sách.')
   return payload
     .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
-    .map(mapJobPosition)
+    .map(mapCatalogItemToJobPosition)
     .filter((item) => item.id)
 }
 
+/** @deprecated Use listItems('JOB_GRADE') from @platform/catalog */
 export async function listJobGrades(): Promise<JobGradeCatalogItem[]> {
-  const payload = await orgHttp.get<unknown[]>(`${API}/job-grades`)
-  if (!Array.isArray(payload)) throw new Error('API cơ cấu không trả về danh sách.')
+  const payload = await orgHttp.get<unknown[]>(`${CAT_API}/JOB_GRADE/items`)
+  if (!Array.isArray(payload)) throw new Error('API danh mục không trả về danh sách.')
   return payload
     .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
-    .map(mapJobGrade)
+    .map(mapCatalogItemToJobGrade)
     .filter((item) => item.id)
 }
 
+/** @deprecated Use listItems('JOB_TITLE') from @platform/catalog */
 export async function listJobTitles(): Promise<JobTitleCatalogItem[]> {
-  const payload = await orgHttp.get<unknown[]>(`${API}/job-titles`)
-  if (!Array.isArray(payload)) throw new Error('API cơ cấu không trả về danh sách.')
+  const payload = await orgHttp.get<unknown[]>(`${CAT_API}/JOB_TITLE/items`)
+  if (!Array.isArray(payload)) throw new Error('API danh mục không trả về danh sách.')
   return payload
     .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
-    .map(mapJobTitle)
+    .map(mapCatalogItemToJobTitle)
     .filter((item) => item.id)
 }
 

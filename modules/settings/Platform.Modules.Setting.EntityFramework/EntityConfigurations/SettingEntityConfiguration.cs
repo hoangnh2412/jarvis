@@ -43,8 +43,9 @@ public sealed class SettingEntityConfiguration : IEntityTypeConfiguration<Settin
         builder.Property(x => x.Options).HasMaxLength(1024);
         builder.Property(x => x.Description).HasMaxLength(1024);
         builder.Property(x => x.IsReadOnly).IsRequired();
+        builder.Property(x => x.OrgId);
 
-        builder.HasIndex(x => new { x.TenantId, x.Key }).IsUnique();
-        builder.HasIndex(x => new { x.TenantId, x.Group });
+        builder.HasIndex(x => new { x.TenantId, x.OrgId, x.Key }).IsUnique();
+        builder.HasIndex(x => new { x.TenantId, x.OrgId, x.Group });
     }
 }

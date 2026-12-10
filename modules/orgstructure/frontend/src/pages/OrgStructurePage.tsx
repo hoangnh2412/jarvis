@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ConfirmDialog, FeatureDialog, Tag, notify } from '@platform/core'
+import { ConfirmDialog, FeatureDialog, Tag, getErrorMessage, notify } from '@platform/core'
 import {
   ChevronDown,
   ChevronRight,
@@ -42,9 +42,9 @@ import { UnitTypesManagerDialog } from './UnitTypesManagerDialog'
 type UnitDraft = {
   code: string
   name: string
-  unitType: string
+  unitTypeCatalogItemId: string
   parentId: string
-  legalEntityId: string
+  businessProfileId: string
   sortOrder: number
 }
 
@@ -86,15 +86,18 @@ const treeRowMiniBtnSuccess =
   'inline-flex size-6 shrink-0 items-center justify-center rounded border border-emerald-600/50 bg-slate-50 text-emerald-600 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-40'
 
 function UnitTypeGlyph({
-  unitType,
-  catalog,
+  unitTypeCatalogItemId,
+  catalogById,
+  catalogByCode,
   className,
 }: {
-  unitType: string
-  catalog: Map<string, OrgUnitTypeCatalogItem>
+  unitTypeCatalogItemId: string
+  catalogById: Map<string, OrgUnitTypeCatalogItem>
+  catalogByCode: Map<string, OrgUnitTypeCatalogItem>
   className?: string
 }) {
-  const Icon = resolveUnitTypeIcon(catalog.get(unitType)?.icon)
+  const item = catalogById.get(unitTypeCatalogItemId) ?? catalogByCode.get(unitTypeCatalogItemId)
+  const Icon = resolveUnitTypeIcon(item?.icon)
   return <Icon className={className} aria-hidden />
 }
 
@@ -109,8 +112,8 @@ function nextSiblingSortOrder(units: OrgUnit[], parentId: string): number {
   return Math.max(...siblings.map((unit) => unit.sortOrder)) + 10
 }
 
-function emptyDraft(parentId = '', unitType = 'Department', sortOrder = 10): UnitDraft {
-  return { code: '', name: '', unitType, parentId, legalEntityId: '', sortOrder }
+function emptyDraft(parentId = '', unitTypeCatalogItemId = '', sortOrder = 10): UnitDraft {
+  return { code: '', name: '', unitTypeCatalogItemId, parentId, businessProfileId: '', sortOrder }
 }
 
 function descendantIds(rootId: string, byParent: Map<string, OrgUnit[]>): Set<string> {
@@ -130,9 +133,13 @@ export type OrgStructurePageProps = {
   canManage?: boolean
   /** Host nạp danh sách người dùng để dialog thành viên gán user vào đơn vị. */
   loadUsers?: () => Promise<OrgStructureAssignableUser[]>
+  /** Phiên chỉ đọc (token `access_mode=readonly`): ẩn mọi nút tạo/sửa/di chuyển/khoá dù có quyền quản lý. */
+  readOnly?: boolean
 }
 
-export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePageProps) {
+export function OrgStructurePage({ canManage: canManageProp = true, loadUsers, readOnly = false }: OrgStructurePageProps) {
+  // Mọi nút ghi và dialog con đã gate theo `canManage`; chỉ đọc chỉ cần tắt cờ này một chỗ.
+  const canManage = canManageProp && !readOnly
   const queryClient = useQueryClient()
   const unitsQuery = useQuery({ queryKey: orgStructureQueryKeys.units, queryFn: listOrgUnits, retry: false })
   const typesQuery = useQuery({ queryKey: orgStructureQueryKeys.unitTypes, queryFn: listUnitTypes, retry: false })
@@ -159,10 +166,20 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
     () => new Map(unitTypeCatalog.map((item) => [item.code, item])),
     [unitTypeCatalog],
   )
-  const unitTypeLabel = (code: string) => {
-    const fromCatalog = unitTypeByCode.get(code)?.name?.trim()
-    if (fromCatalog && fromCatalog !== code) return fromCatalog
-    return UNIT_TYPE_NAME_FALLBACK[code] ?? fromCatalog ?? code
+  const unitTypeById = useMemo(
+    () => new Map(unitTypeCatalog.map((item) => [item.id, item])),
+    [unitTypeCatalog],
+  )
+  const unitTypeLabel = (codeOrId: string) => {
+    const byId = unitTypeById.get(codeOrId)
+    if (byId) {
+      const name = byId.name?.trim()
+      if (name && name !== byId.code) return name
+      return UNIT_TYPE_NAME_FALLBACK[byId.code] ?? name ?? byId.code
+    }
+    const byCode = unitTypeByCode.get(codeOrId)?.name?.trim()
+    if (byCode && byCode !== codeOrId) return byCode
+    return UNIT_TYPE_NAME_FALLBACK[codeOrId] ?? byCode ?? codeOrId
   }
   const legalById = useMemo(() => {
     const map = new Map<string, LegalEntity>()
@@ -209,7 +226,7 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
     const matched = new Set<string>()
     const byId = new Map(units.map((unit) => [unit.id, unit]))
     for (const unit of units) {
-      const haystack = `${unit.name} ${unit.code} ${unitTypeLabel(unit.unitType)}`.toLowerCase()
+      const haystack = `${unit.name} ${unit.code} ${unitTypeLabel(unit.unitTypeCatalogItemId)}`.toLowerCase()
       if (!haystack.includes(keyword)) continue
       let cursor: OrgUnit | undefined = unit
       while (cursor) {
@@ -230,9 +247,9 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
       const input = {
         code: state.draft.code,
         name: state.draft.name,
-        unitType: state.draft.unitType,
+        unitTypeCatalogItemId: state.draft.unitTypeCatalogItemId,
         parentId: state.draft.parentId || null,
-        legalEntityId: state.draft.legalEntityId || null,
+        businessProfileId: state.draft.businessProfileId || null,
         sortOrder: state.draft.sortOrder,
       }
       if (state.mode === 'create') {
@@ -242,8 +259,8 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
       const updated = await updateOrgUnit(state.unit.id, {
         code: input.code,
         name: input.name,
-        unitType: input.unitType,
-        legalEntityId: input.legalEntityId,
+        unitTypeCatalogItemId: input.unitTypeCatalogItemId,
+        businessProfileId: input.businessProfileId,
         sortOrder: input.sortOrder,
       })
       const nextParent = state.draft.parentId || null
@@ -274,7 +291,7 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
     setEditor({
       mode: 'create',
       unit: null,
-      draft: emptyDraft(parentId, 'Department', nextSiblingSortOrder(units, parentId)),
+      draft: emptyDraft(parentId, unitTypeCatalog[0]?.id ?? '', nextSiblingSortOrder(units, parentId)),
     })
   }
 
@@ -285,9 +302,9 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
       draft: {
         code: unit.code,
         name: unit.name,
-        unitType: unit.unitType,
+        unitTypeCatalogItemId: unit.unitTypeCatalogItemId,
         parentId: unit.parentId ?? '',
-        legalEntityId: unit.legalEntityId ?? '',
+        businessProfileId: unit.businessProfileId ?? '',
         sortOrder: unit.sortOrder,
       },
     })
@@ -357,7 +374,7 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
           <p className="px-3 py-6 text-sm text-slate-500">Đang tải cây cơ cấu…</p>
         ) : unitsQuery.isError ? (
           <p className="px-3 py-6 text-sm text-red-600">
-            Không tải được cơ cấu. {unitsQuery.error instanceof Error ? unitsQuery.error.message : 'Kiểm tra tổ chức đang chọn trên thanh trên.'}
+            {getErrorMessage(unitsQuery.error, 'Không tải được cơ cấu. Kiểm tra tổ chức đang chọn trên thanh trên.')}
           </p>
         ) : roots.length === 0 ? (
           <div className="mx-auto mt-16 max-w-md text-center">
@@ -386,6 +403,7 @@ export function OrgStructurePage({ canManage = true, loadUsers }: OrgStructurePa
                 collapsed={collapsed}
                 legalById={legalById}
                 unitTypeByCode={unitTypeByCode}
+                unitTypeById={unitTypeById}
                 unitTypeLabel={unitTypeLabel}
                 canManage={canManage}
                 onToggle={(id) => {
@@ -488,6 +506,7 @@ function TreeRow({
   collapsed,
   legalById,
   unitTypeByCode,
+  unitTypeById,
   unitTypeLabel,
   canManage,
   onToggle,
@@ -506,7 +525,8 @@ function TreeRow({
   collapsed: Set<string>
   legalById: Map<string, LegalEntity>
   unitTypeByCode: Map<string, OrgUnitTypeCatalogItem>
-  unitTypeLabel: (code: string) => string
+  unitTypeById: Map<string, OrgUnitTypeCatalogItem>
+  unitTypeLabel: (codeOrId: string) => string
   canManage: boolean
   onToggle: (id: string) => void
   onCreateChild: (unit: OrgUnit) => void
@@ -519,7 +539,7 @@ function TreeRow({
   if (visibleIds && !visibleIds.has(unit.id)) return null
   const children = (byParent.get(unit.id) ?? []).filter((child) => !visibleIds || visibleIds.has(child.id))
   const expanded = !collapsed.has(unit.id) || Boolean(visibleIds)
-  const legal = unit.legalEntityId ? legalById.get(unit.legalEntityId) : undefined
+  const legal = unit.businessProfileId ? legalById.get(unit.businessProfileId) : undefined
   const isRoot = depth === 0
   const hasBranch = children.length > 0
   const rowTitle = [unit.path, unit.code].filter(Boolean).join(' · ')
@@ -581,14 +601,15 @@ function TreeRow({
           )}
         </button>
         <UnitTypeGlyph
-          unitType={unit.unitType}
-          catalog={unitTypeByCode}
+          unitTypeCatalogItemId={unit.unitTypeCatalogItemId}
+          catalogById={unitTypeById}
+          catalogByCode={unitTypeByCode}
           className={`size-4 shrink-0 ${isRoot ? 'text-teal-700' : 'text-slate-500'}`}
         />
         <div className="flex min-w-0 flex-1 items-center gap-x-2 gap-y-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className={`${treeMetaChip} ${unitTypeBadgeClass(unit.unitType)}`}>
-              {unitTypeLabel(unit.unitType)}
+            <span className={`${treeMetaChip} ${unitTypeBadgeClass(unit.unitTypeCatalogItemId)}`}>
+              {unitTypeLabel(unit.unitTypeCatalogItemId)}
             </span>
             <span
               className={[
@@ -688,6 +709,7 @@ function TreeRow({
               collapsed={collapsed}
               legalById={legalById}
               unitTypeByCode={unitTypeByCode}
+              unitTypeById={unitTypeById}
               unitTypeLabel={unitTypeLabel}
               canManage={canManage}
               onToggle={onToggle}
@@ -773,9 +795,9 @@ function UnitEditor({
         </label>
         <label className="grid gap-1 text-sm">
           Loại đơn vị
-          <select className={fieldInputClass} value={state.draft.unitType} onChange={(event) => onChange({ ...state.draft, unitType: event.target.value })}>
+          <select className={fieldInputClass} value={state.draft.unitTypeCatalogItemId} onChange={(event) => onChange({ ...state.draft, unitTypeCatalogItemId: event.target.value })}>
             {unitTypeCatalog.map((type) => (
-              <option key={type.code} value={type.code}>{type.name}</option>
+              <option key={type.id} value={type.id}>{type.name}</option>
             ))}
           </select>
         </label>
@@ -827,8 +849,8 @@ function UnitEditor({
           <div className="flex gap-2">
             <select
               className={`${fieldInputClass} min-w-0 flex-1`}
-              value={state.draft.legalEntityId}
-              onChange={(event) => onChange({ ...state.draft, legalEntityId: event.target.value })}
+              value={state.draft.businessProfileId}
+              onChange={(event) => onChange({ ...state.draft, businessProfileId: event.target.value })}
             >
               <option value="">Không gắn pháp nhân</option>
               {legalEntities.filter((item) => item.isActive).map((item) => (
@@ -850,8 +872,8 @@ function UnitEditor({
       {legalPickerOpen ? (
         <LegalEntitiesManagerDialog
           canManage={canManage}
-          selectedId={state.draft.legalEntityId}
-          onSelect={(id) => onChange({ ...state.draft, legalEntityId: id })}
+          selectedId={state.draft.businessProfileId}
+          onSelect={(id) => onChange({ ...state.draft, businessProfileId: id })}
           onClose={() => setLegalPickerOpen(false)}
         />
       ) : null}

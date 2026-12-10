@@ -6,3 +6,7 @@ memory.md
 
 # Trace SQLite = projection + SSOT việc đội khi tasks=none (ADR-033/035); khuôn trace.sql commit
 trace.db
+
+# Index SQLite của MCP doc-graph — dữ liệu máy, sinh lại được qua docgraph_index
+doc-graph.db
+docgraph.db

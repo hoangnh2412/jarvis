@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FeatureDialog, Tag, notify, type RowActionItem } from '@platform/core'
+import { FeatureDialog, Tag, getErrorMessage, notify, type RowActionItem } from '@platform/core'
 import { Pencil, Plus, Power, PowerOff } from 'lucide-react'
 import { LegalEntityForm } from '../components/LegalEntityForm'
 import { SimpleTable, type SimpleColumn } from '../components/SimpleTable'
@@ -91,7 +91,7 @@ export function LegalEntitiesManagerDialog({
   const columns = useMemo<SimpleColumn<LegalEntity>[]>(() => [
     { key: 'code', label: 'Mã', className: 'font-mono text-xs', value: (row) => row.code },
     { key: 'name', label: 'Tên', className: 'font-medium', value: (row) => row.name },
-    { key: 'taxId', label: 'MST', className: 'text-slate-500', value: (row) => row.taxId ?? '—' },
+    { key: 'taxCode', label: 'MST', className: 'text-slate-500', value: (row) => row.taxCode || '—' },
     {
       key: 'isActive',
       label: 'Trạng thái',
@@ -154,7 +154,7 @@ export function LegalEntitiesManagerDialog({
         )}
       >
         {listQuery.isError ? (
-          <p className="text-sm text-red-600">Không tải được danh sách pháp nhân.</p>
+          <p className="text-sm text-red-600">{getErrorMessage(listQuery.error, 'Không tải được danh sách pháp nhân.')}</p>
         ) : (
           <SimpleTable
             items={rows}

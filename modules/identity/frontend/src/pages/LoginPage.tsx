@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff, Lock, User } from 'lucide-react'
+import { getErrorMessage } from '@platform/core'
 import { useLogin } from '../hooks/useAuth'
 import {
   listAppLoginOrgs,
   listAppLoginTenants,
   type LoginCatalogItem,
 } from '../services/loginCatalog'
+import { DEFAULT_IDENTITY_ROUTES } from '../routes'
 
 export type LoginBranding = {
   logoUrl?: string
@@ -98,6 +100,7 @@ export type LoginPageProps = {
   appLoginPath?: string
   platformLoginPath?: string
   forgotPasswordPath?: string
+  systemInstallPath?: string
   /** Custom UI render-prop. When provided, LoginPage renders this instead of the default form. */
   content?: ReactNode | ((ctx: LoginPageContext) => ReactNode)
   /** Override tenant loader — khi truyền, LoginPage gọi hàm này thay vì API mặc định. */
@@ -113,6 +116,7 @@ export function LoginPage({
   appLoginPath = '/app/login',
   platformLoginPath = '/platform/login',
   forgotPasswordPath = '/forgot-password',
+  systemInstallPath = DEFAULT_IDENTITY_ROUTES.systemInstall,
   content,
   loadTenants,
   loadOrgs,
@@ -211,8 +215,6 @@ export function LoginPage({
         userNameOrEmailAddress: username,
         password,
         realm,
-        tenancyName: selectedTenant?.code,
-        orgCode: selectedOrg?.code,
         tenantId: selectedTenant?.id,
         orgId: selectedOrg?.id,
         tenantName: selectedTenant?.name,
@@ -221,9 +223,9 @@ export function LoginPage({
         onSuccess: () => {
           navigate(redirectTo)
         },
-        onError: (err: Error) => {
+        onError: (err: unknown) => {
           setErrors({
-            general: err.message || 'Đăng nhập không thành công, vui lòng thử lại',
+            general: getErrorMessage(err, 'Đăng nhập không thành công, vui lòng thử lại'),
           })
         },
       },
@@ -556,6 +558,11 @@ export function LoginPage({
                     Đăng nhập nghiệp vụ tenant/org?{' '}
                     <Link to={appLoginPath} className="text-teal-700 hover:underline">
                       Vào cổng app
+                    </Link>
+                    <span className="mx-1">·</span>
+                    Lần đầu triển khai?{' '}
+                    <Link to={systemInstallPath} className="text-teal-700 hover:underline">
+                      Cài đặt hệ thống
                     </Link>
                   </>
                 ) : (

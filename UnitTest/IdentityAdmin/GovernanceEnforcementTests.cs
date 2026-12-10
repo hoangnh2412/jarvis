@@ -31,6 +31,7 @@ public sealed class GovernanceEnforcementTests
         userManager.Setup(m => m.SetLockoutEnabledAsync(user, It.IsAny<bool>())).ReturnsAsync(IdentityResult.Success);
         userManager.Setup(m => m.SetLockoutEndDateAsync(user, It.IsAny<DateTimeOffset?>())).ReturnsAsync(IdentityResult.Success);
         userManager.Setup(m => m.DeleteAsync(user)).ReturnsAsync(IdentityResult.Success);
+        userManager.Setup(m => m.UpdateSecurityStampAsync(user)).ReturnsAsync(IdentityResult.Success);
         return userManager;
     }
 
@@ -234,7 +235,11 @@ public sealed class GovernanceEnforcementTests
 
         await handler.HandleAsync(new DeleteUserCommand { UserId = cfoId }, CancellationToken.None);
 
-        userManager.Verify(m => m.DeleteAsync(It.Is<User>(u => u.Id == cfoId)), Times.Once);
+        // F13: soft-delete verifies lockout, not DeleteAsync.
+        userManager.Verify(m => m.SetLockoutEnabledAsync(It.Is<User>(u => u.Id == cfoId), true), Times.Once);
+        userManager.Verify(m => m.SetLockoutEndDateAsync(It.Is<User>(u => u.Id == cfoId), DateTimeOffset.MaxValue), Times.Once);
+        userManager.Verify(m => m.UpdateSecurityStampAsync(It.Is<User>(u => u.Id == cfoId)), Times.Once);
+        userManager.Verify(m => m.DeleteAsync(It.IsAny<User>()), Times.Never);
     }
 
     // --- Create role ---
@@ -250,7 +255,7 @@ public sealed class GovernanceEnforcementTests
         var roleManager = IdentityMockHelpers.MockRoleManager<Role>();
         roleManager.Setup(m => m.CreateAsync(It.IsAny<Role>())).ReturnsAsync(IdentityResult.Success);
 
-        var handler = new CreateRoleCommandHandler(roleManager.Object, new FakeCurrentUser(actorId), store.Validator);
+        var handler = new CreateRoleCommandHandler(roleManager.Object, IdentityMockHelpers.MockUserManager<User>().Object, new FakeCurrentUser(actorId), store.Validator);
         var command = new CreateRoleCommand { Name = $"ROLE_{level}", RoleLevel = level };
 
         if (allowed)

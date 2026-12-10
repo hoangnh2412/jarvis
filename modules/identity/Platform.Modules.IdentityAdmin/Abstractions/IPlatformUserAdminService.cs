@@ -45,7 +45,8 @@ public interface IPlatformUserAdminService
         string? search,
         CancellationToken cancellationToken = default);
 
-    Task<PlatformUserListItem?> GetByIdAsync(
+    /// <summary>Không có ⇒ <c>NotFoundException</c> <see cref="IdentityAdminErrorCode.PlatformUserNotFound"/>.</summary>
+    Task<PlatformUserListItem> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default);
 

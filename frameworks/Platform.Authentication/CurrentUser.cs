@@ -25,7 +25,8 @@ namespace Platform.Authentication;
 public sealed class CurrentUser<TUser>(
     ICurrentUserAccessor<TUser> currentUserAccessor,
     IHttpContextAccessor httpContextAccessor,
-    ICurrentUserStore<TUser> currentUserStore) : ICurrentUser<TUser>
+    ICurrentUserStore<TUser> currentUserStore,
+    IRevokedSessionCache? revokedSessionCache = null) : ICurrentUser<TUser>
     where TUser : class, ICurrentUserIdentity
 {
     // Kết quả sau lần tra store đầu tiên trong scope hiện tại (kể cả null).
@@ -42,6 +43,20 @@ public sealed class CurrentUser<TUser>(
         // Đã resolve trong scope này (có hoặc không có user).
         if (_loaded)
             return _resolved;
+
+        // BR-012: phiên (jti) đã bị thu hồi dù token còn hạn → coi như chưa đăng nhập.
+        // Không có IRevokedSessionCache đăng ký trong DI → bỏ qua (backward-compatible).
+        if (revokedSessionCache != null)
+        {
+            var sessionId = ParseGuidClaim("jti");
+            if (sessionId.HasValue
+                && await revokedSessionCache.IsRevokedAsync(sessionId.Value, cancellationToken).ConfigureAwait(false))
+            {
+                _loaded = true;
+                _resolved = null;
+                return null;
+            }
+        }
 
         var userId = ParseGuidClaim(ClaimTypes.NameIdentifier, "sub");
         if (!userId.HasValue)

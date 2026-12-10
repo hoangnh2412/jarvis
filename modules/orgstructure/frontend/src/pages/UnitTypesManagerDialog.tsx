@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FeatureDialog, notify, type RowActionItem } from '@platform/core'
+import { FeatureDialog, getErrorMessage, notify, type RowActionItem } from '@platform/core'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { SimpleTable, type SimpleColumn } from '../components/SimpleTable'
 import { btnPrimaryClass, btnSecondaryClass, fieldInputClass } from '../components/fieldStyles'
@@ -53,7 +53,7 @@ export function UnitTypesManagerDialog({ onClose, canManage = true }: UnitTypesM
         name: draft.name.trim(),
         icon: draft.icon,
       }
-      if (editing?.id) return updateOrgUnitType(editing.id, body)
+      if (editing?.code) return updateOrgUnitType(editing.code, body)
       return createOrgUnitType(body)
     },
     onError: notifyApiError,
@@ -67,7 +67,7 @@ export function UnitTypesManagerDialog({ onClose, canManage = true }: UnitTypesM
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteOrgUnitType(id),
+    mutationFn: (code: string) => deleteOrgUnitType(code),
     onError: notifyApiError,
     onSuccess: async () => {
       await refresh()
@@ -115,7 +115,7 @@ export function UnitTypesManagerDialog({ onClose, canManage = true }: UnitTypesM
       icon: Trash2,
       danger: true,
       separatorBefore: true,
-      onClick: () => { if (row.id) deleteMutation.mutate(row.id) },
+      onClick: () => { if (row.code) deleteMutation.mutate(row.code) },
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [deleteMutation])
@@ -141,7 +141,7 @@ export function UnitTypesManagerDialog({ onClose, canManage = true }: UnitTypesM
         )}
       >
         {listQuery.isError ? (
-          <p className="text-sm text-red-600">Không tải được danh mục loại đơn vị.</p>
+          <p className="text-sm text-red-600">{getErrorMessage(listQuery.error, 'Không tải được danh mục loại đơn vị.')}</p>
         ) : (
           <SimpleTable
             items={tableRows}

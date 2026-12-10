@@ -11,7 +11,8 @@
       "id": "00000000-0000-0000-0000-000000000001",
       "code": "ghc",
       "name": "GHC Law Firm",
-      "status": 1,
+      "lockLevel": "none",
+      "effectiveLockLevel": "none",
       "parentId": null
     },
     {
@@ -25,7 +26,8 @@
       "id": "00000000-0000-0000-0000-000000000002",
       "code": "sample",
       "name": "Sample Demo Tenant",
-      "status": 1,
+      "lockLevel": "none",
+      "effectiveLockLevel": "none",
       "parentId": null
     },
     {
@@ -38,8 +40,9 @@
       "deletedBy": null,
       "id": "00000000-0000-0000-0000-000000000003",
       "code": "sandbox",
-      "name": "Sandbox (Inactive)",
-      "status": 0,
+      "name": "Sandbox (Khoá ghi)",
+      "lockLevel": "write",
+      "effectiveLockLevel": "write",
       "parentId": null
     }
   ],

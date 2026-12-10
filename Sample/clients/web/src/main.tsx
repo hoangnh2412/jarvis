@@ -14,13 +14,15 @@ import {
 } from '@platform/notifications'
 import {
   clearLoginScope,
+  currentAccessRealm,
   getAccessToken,
   getLoginOrgId,
-  getLoginScopeHeaders,
   getLoginTenantId,
   setLoginScope,
   setupSampleAccountAuth,
+  TOKEN_STORAGE_KEYS,
 } from './auth'
+import { getApiScopeHeaders } from './auth/apiScope'
 import {
   configureImportExportHttp,
   resolveImportExportTenantId,
@@ -31,16 +33,25 @@ import App from './App.tsx'
 
 configureSampleHttp()
 setupSampleAccountAuth()
+// Phiên App và Platform tách khoá lưu theo realm của URL (ADR realm-scope-lock D1).
 configureIdentity({
-  getScopeHeaders: getLoginScopeHeaders,
+  getScopeHeaders: getApiScopeHeaders,
   loginPath: DEFAULT_IDENTITY_ROUTES.appLogin,
+  getRealm: currentAccessRealm,
+  tokenStorageKey: (realm) => TOKEN_STORAGE_KEYS[realm].accessToken,
+  refreshTokenStorageKey: (realm) => TOKEN_STORAGE_KEYS[realm].refreshToken,
+  sessionStoragePrefix: (realm) => `jarvis.${realm}.`,
   rememberScope: (tenantId, orgId) => setLoginScope({ tenantId, orgId }),
-  clearScope: clearLoginScope,
+  clearScope: () => clearLoginScope('app'),
 })
-configureOrgStructure({ getScopeHeaders: getLoginScopeHeaders })
+// Cơ cấu tổ chức chỉ thuộc App (ADR realm-scope-lock 5.1).
+configureOrgStructure({
+  getScopeHeaders: getApiScopeHeaders,
+  tokenStorageKey: TOKEN_STORAGE_KEYS.app.accessToken,
+})
 
 const queryClient = new QueryClient()
-configureNotificationAuth(getAccessToken)
+configureNotificationAuth(() => getAccessToken())
 configureNotificationTenant(getLoginTenantId)
 configureNotificationOrg(getLoginOrgId)
 // Tạm tắt SSE /sse/notifications trên Sample. Bật lại bằng enabled: true.
@@ -51,10 +62,8 @@ configureImportExportHttp({
     import.meta.env.VITE_IMPORT_EXPORT_API_URL ||
     import.meta.env.VITE_API_URL ||
     '/api/',
-  apiKey: () =>
-    import.meta.env.VITE_IMPORT_EXPORT_API_KEY ||
-    import.meta.env.VITE_API_KEY ||
-    undefined,
+  // API import/export thuộc site App: gửi Bearer phiên App, không gửi API key (danh tính máy không mang realm).
+  getAccessToken: () => getAccessToken('app'),
   getTenantId: () =>
     getLoginTenantId() || resolveImportExportTenantId(import.meta.env.VITE_TENANT_ID),
   getOrgId: () => getLoginOrgId() ?? undefined,

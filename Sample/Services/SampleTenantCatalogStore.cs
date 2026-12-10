@@ -12,7 +12,6 @@ public sealed class SampleTenantCatalogStore : ICurrentTenantStore<TenantCatalog
         return Task.FromResult<TenantCatalogProfile?>(new TenantCatalogProfile
         {
             TenantId = tenantId,
-            IsActive = true,
         });
     }
 }

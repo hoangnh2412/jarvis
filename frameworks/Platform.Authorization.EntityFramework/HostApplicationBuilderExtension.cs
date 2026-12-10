@@ -1,4 +1,4 @@
-namespace Platform.Authorization.EntityFramework;
+﻿namespace Platform.Authorization.EntityFramework;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,6 +26,7 @@ public static class HostApplicationBuilderExtension
         services.AddScoped<IPolicyProvider, PolicyProvider>();
         services.AddScoped<IOperandResolver, OperandResolver>();
         services.AddScoped<IRoleGovernanceValidator, RoleGovernanceValidator>();
+        services.AddScoped<ISystemRoleProvider, SystemRoleProvider>();
         services.AddScoped<AuthorizationDataSeeder>();
         services.AddScoped<IDataSeeder>(sp => sp.GetRequiredService<AuthorizationDataSeeder>());
 

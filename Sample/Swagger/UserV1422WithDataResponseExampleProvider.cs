@@ -13,9 +13,9 @@ public class UserV1422WithDataResponseExampleProvider : IExamplesProvider<BaseRe
             SpanId = "00f067aa0ba902b7",
             TraceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
             Timestamp = new DateTime(2026, 5, 10, 14, 35, 0, DateTimeKind.Utc),
-            Code = "Sample:99101",
+            Code = "Sample:10001",
             Error = new BaseResponseError(
-                message: "Captcha is required",
+                message: "Demo: yêu cầu xác thực captcha trước khi thực hiện thao tác.",
                 systemMessage: "Client should open ChallengeUrl and retry."),
             Data = new Dictionary<string, object>
             {

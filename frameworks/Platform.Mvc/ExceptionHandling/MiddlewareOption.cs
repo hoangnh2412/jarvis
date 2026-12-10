@@ -17,4 +17,10 @@ public class MiddlewareOption
     /// Middleware is skipped when request path matches Excludes.
     /// </summary>
     public string[] Excludes { get; set; } = [];
+
+    /// <summary>
+    /// Bỏ qua middleware khi user đã đăng nhập và <b>tất cả</b> điều kiện claim khớp (AND).
+    /// Đọc từ <see cref="Microsoft.AspNetCore.Http.HttpContext.User"/> — cần <c>UseAuthentication</c> trước pipeline này.
+    /// </summary>
+    public MiddlewareClaimCondition[] SkipWhenClaimsAll { get; set; } = [];
 }

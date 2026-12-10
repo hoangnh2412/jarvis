@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Platform.DDD.Domain.Entities;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs;
 using Platform.Orgs.EntityFramework.Extensions;
 
@@ -25,6 +26,11 @@ public class OrgCatalogModelTests
             index.IsUnique
             && index.Properties.Select(property => property.Name).SequenceEqual(["TenantId", "Code"]));
         Assert.True(uniqueOnCode);
+
+        var lockLevel = entity.FindProperty(nameof(IOrgManagementEntity.LockLevel));
+        Assert.NotNull(lockLevel);
+        Assert.False(lockLevel.IsNullable);
+        Assert.Equal(CatalogLockLevel.None, lockLevel.GetDefaultValue());
     }
 
     private sealed class HostOrg : BaseEntity<Guid>, IOrgManagementEntity
@@ -37,7 +43,7 @@ public class OrgCatalogModelTests
 
         public string Name { get; set; } = string.Empty;
 
-        public bool IsActive { get; set; }
+        public CatalogLockLevel LockLevel { get; set; }
 
         public string? TaxCode { get; set; }
     }

@@ -5,6 +5,7 @@ using Platform.BlobStoring;
 using Platform.BlobStoring.Configuration;
 using Platform.BlobStoring.Extensions;
 using Platform.BlobStoring.Hosting;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.Files;
 using Platform.Modules.Files.API.Extensions;
 using Platform.Modules.Files.Extensions;
@@ -66,9 +67,10 @@ public class FileSystemFileTreeProviderTests
         using var host = hostBuilder.Build();
         var manager = host.Services.GetRequiredService<IFileManager>();
 
-        var ex = await Assert.ThrowsAsync<NotSupportedException>(() =>
+        var ex = await Assert.ThrowsAsync<BusinessException>(() =>
             manager.GetTreeAsync(cancellationToken: CancellationToken.None));
 
+        Assert.Equal(FileErrorCode.TreeNotSupported, ex.Code);
         Assert.Contains(FileErrorCode.Message(FileErrorCode.TreeNotSupported), ex.Message, StringComparison.Ordinal);
     }
 }

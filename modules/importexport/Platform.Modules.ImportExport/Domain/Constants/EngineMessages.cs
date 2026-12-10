@@ -102,6 +102,12 @@ public static class EngineMessages
     public static string MappingMinLengthExceedsMaxLength(string fieldName) =>
         $"Field '{fieldName}': minLength must be less than or equal to maxLength.";
 
+    public static string SchemaRequiredFieldMissing(string fieldName) =>
+        $"Mapping is missing required entity field '{fieldName}'.";
+
+    public static string SchemaRequiredFieldMustBeRequired(string fieldName) =>
+        $"Mapping for entity field '{fieldName}' must keep Required = true.";
+
     public static string FieldMinLengthNotMet(string columnName, string fieldName, int minLength) =>
         $"Column '{columnName}' (field '{fieldName}') must be at least {minLength} character(s).";
 
@@ -120,6 +126,9 @@ public static class EngineMessages
     public static string ImportExportEntityNotFound(string key) =>
         $"Import/export entity '{key}' was not found.";
 
+    public static string ImportExportFieldsNotConfigured(string key) =>
+        $"Import/export entity '{key}' has no fields in the EF model. Register ClrType and configure the entity (keyless schema or table mapping).";
+
     public static string UnsupportedFile(string fileName) =>
         $"Unsupported file format '{fileName}'.";
 
@@ -128,6 +137,7 @@ public static class EngineMessages
 
     public static string RowLimitExceeded(int actualRows, int maxRows) =>
         $"Row count '{actualRows:N0}' exceeds configured limit '{maxRows:N0}'.";
+
 
     public static string ConnectionStringRequired(string name) =>
         $"Connection string '{name}' is required for template storage.";
@@ -141,8 +151,4 @@ public static class EngineMessages
 
     public static string ExportTemplatePlaceholderMissing(string fieldName) =>
         $"Export template is missing placeholder '{{{{rows.{fieldName}}}}}'.";
-
-    public static string OperationTimeout(string operation, int timeoutSeconds) =>
-        $"{operation} exceeded configured timeout of {timeoutSeconds} second(s). " +
-        "Increase ExcelEngine:ImportTimeoutSeconds / ExportTimeoutSeconds, or use async jobs (GĐ2) for very large files.";
 }

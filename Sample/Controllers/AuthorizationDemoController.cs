@@ -36,9 +36,7 @@ public class AuthorizationDemoController(
         [FromQuery] string permission = "Expense.View",
         CancellationToken cancellationToken = default)
     {
-        var demoUser = SampleAuthorizationDemoData.FindUser(user);
-        if (demoUser is null)
-            return BadRequest(new { Error = $"Không có user demo '{user}'.", Users = SampleAuthorizationDemoData.Users.Select(u => u.UserName) });
+        var demoUser = SampleAuthorizationDemoGuard.RequireUser(user);
 
         var query = (await scopeFilter.ApplyFilterAsync(store.Expenses.AsNoTracking(), demoUser.Id, permission, cancellationToken))
             .OrderBy(e => e.Code);
@@ -164,15 +162,8 @@ public class AuthorizationDemoController(
     [HttpPost("check")]
     public async Task<IActionResult> Check([FromBody] CheckRequest request, CancellationToken cancellationToken)
     {
-        if (SampleAuthorizationDemoData.FindUser(request.User) is null)
-            return BadRequest(new { Error = $"Không có user demo '{request.User}'.", Users = SampleAuthorizationDemoData.Users.Select(u => u.UserName) });
-        if (!SampleAuthorizationDemoData.Tenants.ContainsKey(request.Tenant) || !SampleAuthorizationDemoData.Departments.ContainsKey(request.Department))
-            return BadRequest(new
-            {
-                Error = "Tenant hoặc Department không hợp lệ.",
-                Tenants = SampleAuthorizationDemoData.Tenants.Keys,
-                Departments = SampleAuthorizationDemoData.Departments.Keys,
-            });
+        SampleAuthorizationDemoGuard.RequireUser(request.User);
+        SampleAuthorizationDemoGuard.RequireScope(request.Tenant, request.Department);
 
         var outcome = await EvaluateAsync(request, cancellationToken);
         return Ok(new

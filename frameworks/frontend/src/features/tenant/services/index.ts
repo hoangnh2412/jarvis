@@ -5,20 +5,5 @@ export {
   callGetTenant,
   callCreateTenant,
   callUpdateTenant,
-  callDeleteTenant,
-  callSetTenantStatus,
+  callSetTenantLock,
 } from './tenant'
-
-export {
-  callGetTenantConnectionList,
-  callAddTenantConnection,
-  callUpdateTenantConnection,
-  callDeleteTenantConnection,
-} from './connection'
-
-export {
-  callGetTenantDomainList,
-  callAddTenantDomain,
-  callUpdateTenantDomain,
-  callDeleteTenantDomain,
-} from './domain'

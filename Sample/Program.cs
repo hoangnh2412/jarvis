@@ -34,7 +34,7 @@ builder.AddSampleApiVersioning();
 builder.AddSampleAuthentication();
 builder.AddSampleAuthorization();
 builder.Services.AddSingleton<ICurrentTenantStore<TenantCatalogProfile>, SampleTenantCatalogStore>();
-builder.AddPlatformHost<SampleTenantDbContext, ISampleTenantUnitOfWork, SampleTenantDbContext>();
+builder.AddPlatformHost<SampleTenantDbContext, ISampleTenantUnitOfWork, SampleIdentityDbContext>();
 builder.AddSampleWorkflow();
 builder.AddSampleNotifications();
 builder.AddCoreSwagger();

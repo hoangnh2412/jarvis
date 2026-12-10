@@ -28,6 +28,7 @@
   <!-- ADR C12/T13: Account.Api depends on Account only — never on Platform.Authorization. -->
   <ItemGroup>
     <ProjectReference Include="..\Platform.Modules.Account\Platform.Modules.Account.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Authentication\Platform.Authentication.csproj" />
   </ItemGroup>
 
 </Project>

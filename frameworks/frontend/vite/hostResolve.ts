@@ -13,6 +13,7 @@ const PLATFORM_PACKAGES = [
   'react-hook-form',
   'zod',
   '@hookform/resolvers',
+  'primereact',
   '@primereact/core',
   '@primereact/headless',
   '@primeuix/themes',

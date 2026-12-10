@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Platform Prototype Plan</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans, 'Inter', system-ui, sans-serif);
+    background: var(--background, #fafaf9);
+    color: var(--foreground, #1c1917);
+    padding: 1.5rem 1rem;
+    line-height: 1.6;
+    font-size: 14px;
+  }
+  h1, h2, h3 { font-family: 'Space Grotesk', var(--font-sans, system-ui), sans-serif; margin: 0; }
+  h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
+  h2 { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.5rem; }
+
+  .header { margin-bottom: 1.25rem; }
+  .header p { color: var(--muted-foreground, #78716c); font-size: 0.8125rem; margin-top: 0.25rem; }
+
+  /* Summary strip */
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.625rem; margin-bottom: 1.25rem; }
+  @media (max-width: 500px) { .summary { grid-template-columns: repeat(2, 1fr); } }
+  .summary-card {
+    background: var(--card, #fff); border: 1px solid var(--border, #e7e5e4);
+    border-radius: var(--radius, 8px); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.125rem;
+  }
+  .summary-card .num {
+    font-family: 'Space Grotesk', var(--font-sans, system-ui), sans-serif;
+    font-size: 1.5rem; font-weight: 700; color: var(--primary, #3b5bdb);
+    font-variant-numeric: tabular-nums;
+  }
+  .summary-card .label { font-size: 0.6875rem; color: var(--muted-foreground, #78716c); text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Module tabs */
+  .tabs { display: flex; gap: 0; border-bottom: 2px solid var(--border, #e7e5e4); margin-bottom: 1.25rem; overflow-x: auto; }
+  .tab {
+    padding: 0.5rem 0.875rem; font-size: 0.75rem; font-weight: 600;
+    color: var(--muted-foreground, #78716c);
+    border: none; background: none; cursor: pointer; white-space: nowrap; position: relative;
+    font-family: 'Space Grotesk', var(--font-sans, system-ui), sans-serif;
+    transition: color 0.15s;
+  }
+  .tab:hover { color: var(--foreground, #1c1917); }
+  .tab.active { color: var(--primary, #3b5bdb); }
+  .tab.active::after {
+    content: ''; position: absolute; bottom: -2px; left: 0; right: 0; height: 2px;
+    background: var(--primary, #3b5bdb); border-radius: 1px 1px 0 0;
+  }
+  .tab-count {
+    display: inline-block; background: var(--secondary, #dbe4ff); color: var(--primary, #3b5bdb);
+    font-size: 0.625rem; font-weight: 600; padding: 0.0625em 0.4375em; border-radius: 10px; margin-left: 0.25rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .module-panel { display: none; }
+  .module-panel.active { display: block; }
+
+  /* Screen cards */
+  .screen-list { display: flex; flex-direction: column; gap: 0.75rem; }
+  .screen-card {
+    background: var(--card, #fff); border: 1px solid var(--border, #e7e5e4);
+    border-radius: var(--radius, 8px); overflow: hidden; transition: border-color 0.15s;
+  }
+  .screen-card:hover { border-color: var(--primary, #3b5bdb); }
+  .screen-head {
+    padding: 0.75rem 1rem; display: flex; align-items: flex-start; gap: 0.625rem;
+    cursor: pointer; user-select: none;
+  }
+  .screen-head .idx {
+    font-family: 'Space Grotesk', var(--font-sans, system-ui), sans-serif;
+    font-size: 0.6875rem; font-weight: 700;
+    color: var(--primary, #3b5bdb); background: var(--secondary, #dbe4ff);
+    border-radius: 6px; min-width: 1.75rem; height: 1.75rem;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .screen-info { flex: 1; min-width: 0; }
+  .screen-title { font-size: 0.875rem; font-weight: 600; color: var(--foreground, #1c1917); margin-bottom: 0.125rem; }
+  .screen-desc { font-size: 0.75rem; color: var(--muted-foreground, #78716c); line-height: 1.5; }
+  .screen-tags { display: flex; flex-wrap: wrap; gap: 0.3125rem; margin-top: 0.375rem; }
+  .tag {
+    font-size: 0.625rem; font-weight: 600; padding: 0.0625em 0.4375em; border-radius: 4px;
+    white-space: nowrap; letter-spacing: 0.02em;
+  }
+  .tag-must { background: #dbe4ff; color: #364fc7; }
+  .tag-should { background: #fff3bf; color: #e67700; }
+  .tag-could { background: var(--muted, #f4f4f5); color: var(--muted-foreground, #78716c); border: 1px solid var(--border, #e7e5e4); }
+  .tag-fr { background: #e5dbff; color: #6741d9; }
+  .tag-ac { background: #d3f9d8; color: #2b8a3e; font-weight: 500; }
+  .tag-site { background: var(--muted, #f4f4f5); color: var(--muted-foreground, #78716c); border: 1px solid var(--border, #e7e5e4); font-weight: 500; }
+
+  @media (prefers-color-scheme: dark) {
+    .tag-must { background: #1a2340; color: #748ffc; }
+    .tag-should { background: #2b1f00; color: #fcc419; }
+    .tag-fr { background: #1a0f2e; color: #b197fc; }
+    .tag-ac { background: #0d2818; color: #51cf66; }
+  }
+
+  .chevron {
+    width: 1.125rem; height: 1.125rem; flex-shrink: 0; color: var(--muted-foreground, #78716c);
+    transition: transform 0.2s; margin-top: 0.125rem;
+  }
+  .screen-card.open .chevron { transform: rotate(90deg); }
+
+  .screen-body { display: none; padding: 0 1rem 0.75rem; padding-left: calc(1rem + 1.75rem + 0.625rem); }
+  .screen-card.open .screen-body { display: block; }
+
+  .states-label { font-size: 0.6875rem; font-weight: 600; color: var(--muted-foreground, #78716c); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.375rem; }
+  .state-list { display: flex; flex-direction: column; gap: 0.25rem; }
+  .state-item {
+    font-size: 0.75rem; line-height: 1.5; padding-left: 0.875rem;
+    position: relative; color: var(--foreground, #1c1917);
+  }
+  .state-item::before {
+    content: ''; position: absolute; left: 0; top: 0.4375em;
+    width: 5px; height: 5px; border-radius: 50%;
+  }
+  .state-item.normal::before { background: #2b8a3e; }
+  .state-item.empty::before { background: var(--muted-foreground, #78716c); }
+  .state-item.error::before { background: #c92a2a; }
+  .state-item.locked::before { background: #e67700; }
+  .state-item.info::before { background: #1971c2; }
+  .ac-ref { font-size: 0.625rem; color: #6741d9; font-weight: 500; }
+
+  /* Note box */
+  .note-box {
+    background: #fff9db; border-left: 3px solid #e67700; border-radius: 0 6px 6px 0;
+    padding: 0.625rem 0.75rem; font-size: 0.75rem; color: var(--foreground, #1c1917); margin-top: 0.625rem;
+  }
+  .note-box strong { color: #e67700; }
+  @media (prefers-color-scheme: dark) {
+    .note-box { background: #2b1f00; }
+    .note-box strong { color: #fcc419; }
+  }
+
+  /* Dependency flow */
+  .dep-section { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border, #e7e5e4); }
+  .dep-flow { display: flex; align-items: center; gap: 0.4375rem; flex-wrap: wrap; padding: 0.75rem 0; }
+  .dep-node {
+    background: var(--card, #fff); border: 2px solid var(--primary, #3b5bdb); border-radius: var(--radius, 8px);
+    padding: 0.375rem 0.875rem; font-weight: 600; font-size: 0.8125rem; color: var(--primary, #3b5bdb);
+    font-family: 'Space Grotesk', var(--font-sans, system-ui), sans-serif;
+  }
+  .dep-arrow { color: var(--muted-foreground, #78716c); font-size: 1.125rem; }
+  .dep-note { font-size: 0.75rem; color: var(--muted-foreground, #78716c); margin: 0.25rem 0 0; }
+
+  .footer {
+    margin-top: 2rem; padding: 1rem 0; border-top: 1px solid var(--border, #e7e5e4);
+    font-size: 0.6875rem; color: var(--muted-foreground, #78716c); text-align: center;
+  }
+
+  @media (max-width: 500px) {
+    .screen-body { padding-left: 1rem; }
+    .screen-head .idx { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Kế hoạch Prototype — Platform</h1>
+  <p>Nhóm A · 4 module đã có FR + code · TEN → ORG → SET → OST</p>
+</div>
+
+<div class="summary">
+  <div class="summary-card"><span class="num">4</span><span class="label">Module</span></div>
+  <div class="summary-card"><span class="num">23</span><span class="label">Màn hình</span></div>
+  <div class="summary-card"><span class="num">29</span><span class="label">FR trace</span></div>
+  <div class="summary-card"><span class="num">123</span><span class="label">AC trace</span></div>
+</div>
+
+<div class="tabs" role="tablist">
+  <button class="tab active" onclick="showTab('ten')" role="tab">TEN — Tenant<span class="tab-count">6</span></button>
+  <button class="tab" onclick="showTab('org')" role="tab">ORG — Tổ chức<span class="tab-count">5</span></button>
+  <button class="tab" onclick="showTab('set')" role="tab">SET — Cài đặt<span class="tab-count">3</span></button>
+  <button class="tab" onclick="showTab('ost')" role="tab">OST — Cơ cấu<span class="tab-count">9</span></button>
+</div>
+
+<!-- TEN -->
+<div id="panel-ten" class="module-panel active">
+<div class="screen-list">
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">1</span>
+      <div class="screen-info">
+        <div class="screen-title">Danh sách Tenant</div>
+        <div class="screen-desc">Bảng danh sách tenant, bộ lọc theo nhánh, tìm kiếm. Dùng chung cho chọn tenant cha, chọn tenant khóa, chọn khi chuyển ngữ cảnh.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">TEN-FR-005</span>
+          <span class="tag tag-ac">4 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Danh sách đầy đủ — mã, tên, trạng thái khóa <span class="ac-ref">AC-026</span></div>
+        <div class="state-item normal">Chi tiết tenant — quan hệ cha-con <span class="ac-ref">AC-027</span></div>
+        <div class="state-item info">Phân quyền: quản trị tenant chỉ thấy nhánh mình <span class="ac-ref">AC-028</span></div>
+        <div class="state-item info">Phân quyền: đội vận hành thấy toàn bộ <span class="ac-ref">AC-029</span></div>
+        <div class="state-item empty">Danh sách rỗng</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">2</span>
+      <div class="screen-info">
+        <div class="screen-title">Form tạo Tenant</div>
+        <div class="screen-desc">Tạo tenant gốc hoặc chi nhánh, kèm tài khoản quản trị đầu tiên. Chọn tenant cha (nếu chi nhánh).</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">TEN-FR-001</span>
+          <span class="tag tag-ac">9 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Happy path — tạo thành công kèm admin <span class="ac-ref">AC-001</span></div>
+        <div class="state-item normal">Tạo tenant con với cha hợp lệ <span class="ac-ref">AC-004</span></div>
+        <div class="state-item normal">Quản trị tự tạo chi nhánh <span class="ac-ref">AC-008</span></div>
+        <div class="state-item error">Lỗi mã trùng <span class="ac-ref">AC-002</span></div>
+        <div class="state-item error">Lỗi cha tạo vòng <span class="ac-ref">AC-005</span></div>
+        <div class="state-item error">Lỗi cha đang khóa ghi <span class="ac-ref">AC-006</span></div>
+        <div class="state-item error">Lỗi cha đang khóa hẳn <span class="ac-ref">AC-007</span></div>
+        <div class="state-item error">Lỗi ngoài nhánh (403) <span class="ac-ref">AC-009</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">3</span>
+      <div class="screen-info">
+        <div class="screen-title">Khóa / Mở khóa Tenant</div>
+        <div class="screen-desc">Chọn mức khóa (ghi / hẳn), mở khóa. Hiển thị mức khóa thật (kế thừa từ cha). Hiệu lực trì hoãn.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">TEN-FR-003</span>
+          <span class="tag tag-ac">11 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item locked">Khóa ghi — đăng nhập được, chỉ xem <span class="ac-ref">AC-015</span></div>
+        <div class="state-item locked">Khóa hẳn — không đăng nhập <span class="ac-ref">AC-016</span></div>
+        <div class="state-item info">Không xóa tenant, chỉ khóa <span class="ac-ref">AC-017</span></div>
+        <div class="state-item locked">Lan xuống tenant con <span class="ac-ref">AC-018</span></div>
+        <div class="state-item locked">Lan xuống Org <span class="ac-ref">AC-021</span></div>
+        <div class="state-item info">Mức thật = max(riêng, cha) <span class="ac-ref">AC-019</span></div>
+        <div class="state-item normal">Mở khóa cha → con trở về mức riêng <span class="ac-ref">AC-020</span></div>
+        <div class="state-item info">Hiệu lực từ lần đăng nhập kế <span class="ac-ref">AC-022</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">4</span>
+      <div class="screen-info">
+        <div class="screen-title">Tạo Org trong Tenant</div>
+        <div class="screen-desc">Mở Org mới thuộc tenant đang thao tác. Org sở hữu dữ liệu nghiệp vụ riêng.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">TEN-FR-002</span>
+          <span class="tag tag-ac">5 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Tạo thành công <span class="ac-ref">AC-010</span></div>
+        <div class="state-item normal">Quản trị tenant tạo trong nhánh mình <span class="ac-ref">AC-013</span></div>
+        <div class="state-item error">Lỗi tenant khóa ghi <span class="ac-ref">AC-011</span></div>
+        <div class="state-item error">Lỗi tenant khóa hẳn <span class="ac-ref">AC-012</span></div>
+        <div class="state-item error">Lỗi ngoài nhánh (403) <span class="ac-ref">AC-014</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">5</span>
+      <div class="screen-info">
+        <div class="screen-title">Chi tiết Tenant</div>
+        <div class="screen-desc">Trang xem chi tiết: thông tin, quan hệ cha-con, trạng thái khóa, danh sách Org.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">TEN-FR-005</span>
+          <span class="tag tag-ac">4 AC</span>
+          <span class="tag tag-site">Platform</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Hiển thị mã, tên, tenant cha</div>
+        <div class="state-item locked">Trạng thái khóa (badge)</div>
+        <div class="state-item info">Danh sách Org bên trong tenant</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">6</span>
+      <div class="screen-info">
+        <div class="screen-title">Chuyển ngữ cảnh Tenant/Org</div>
+        <div class="screen-desc">Người dùng tenant cha chuyển sang làm việc ở tenant con hoặc Org, dùng quyền hiện tại.</div>
+        <div class="screen-tags">
+          <span class="tag tag-should">Should</span>
+          <span class="tag tag-fr">TEN-FR-004</span>
+          <span class="tag tag-ac">1 AC</span>
+          <span class="tag tag-site">Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Picker chọn tenant con → chọn Org</div>
+        <div class="state-item error">Thiếu quyền chuyển tenant <span class="ac-ref">AC-030</span></div>
+        <div class="state-item info">Phụ thuộc module IAM — logic chưa đầy đủ</div>
+      </div>
+      <div class="note-box"><strong>Lưu ý:</strong> doc-debt #8, #10 — IAM chưa có DOC-04, code chưa kiểm quyền chuyển tenant.</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ORG -->
+<div id="panel-org" class="module-panel">
+<div class="screen-list">
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">1</span>
+      <div class="screen-info">
+        <div class="screen-title">Danh sách Tổ chức</div>
+        <div class="screen-desc">Bảng danh sách Org, bộ lọc theo tenant, tìm kiếm. Platform thấy tất cả; Tenant thấy trong nhánh mình.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">ORG-FR-005</span>
+          <span class="tag tag-ac">3 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Danh sách đầy đủ — mã, tên, tenant, trạng thái khóa <span class="ac-ref">AC-020</span></div>
+        <div class="state-item info">Lọc theo tenant (Platform) <span class="ac-ref">AC-021</span></div>
+        <div class="state-item info">Phạm vi nhánh (Tenant) <span class="ac-ref">AC-022</span></div>
+        <div class="state-item empty">Danh sách rỗng</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">2</span>
+      <div class="screen-info">
+        <div class="screen-title">Form tạo Tổ chức</div>
+        <div class="screen-desc">Tạo Org mới: mã, tên, chọn tenant chủ, chọn Org cha, nhập admin đầu tiên.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">ORG-FR-001</span>
+          <span class="tag tag-ac">14 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Happy path — tạo thành công kèm admin <span class="ac-ref">AC-001..005</span></div>
+        <div class="state-item error">Mã trùng · Thiếu admin · Org cha không hợp lệ</div>
+        <div class="state-item error">Tenant khóa <span class="ac-ref">AC-007..008</span></div>
+        <div class="state-item error">Ngoài phạm vi (403) <span class="ac-ref">AC-009</span></div>
+      </div>
+      <div class="note-box"><strong>Lưu ý:</strong> doc-debt #6 — Code site Tenant chưa có Create.</div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">3</span>
+      <div class="screen-info">
+        <div class="screen-title">Form sửa Tổ chức</div>
+        <div class="screen-desc">Sửa tên Org. Mã và tenant chủ không sửa được (readonly). Đổi Org cha: TBD.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">ORG-FR-002</span>
+          <span class="tag tag-ac">3 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Happy path — sửa tên thành công <span class="ac-ref">AC-011</span></div>
+        <div class="state-item locked">Trường mã, tenant chủ luôn readonly</div>
+        <div class="state-item error">Ngoài nhánh (403) <span class="ac-ref">AC-029, AC-030</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">4</span>
+      <div class="screen-info">
+        <div class="screen-title">Khóa / Mở khóa Tổ chức</div>
+        <div class="screen-desc">Chọn mức khóa (ghi / hẳn), mở khóa. Mức thật = max(riêng, Org cha, tenant).</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">ORG-FR-003 · FR-004</span>
+          <span class="tag tag-ac">11 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item locked">Khóa ghi / Khóa hẳn <span class="ac-ref">AC-012, AC-013</span></div>
+        <div class="state-item locked">Lan xuống Org con <span class="ac-ref">AC-015</span></div>
+        <div class="state-item info">Mức thật = cả mức riêng + kế thừa</div>
+        <div class="state-item normal">Mở khóa nhưng tenant vẫn khóa → thật vẫn khóa</div>
+        <div class="state-item info">Không xóa Org, chỉ khóa <span class="ac-ref">AC-014</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">5</span>
+      <div class="screen-info">
+        <div class="screen-title">Hồ sơ Tổ chức</div>
+        <div class="screen-desc">Xem và cập nhật hồ sơ Org: địa chỉ, ngân hàng, người đại diện, khối mở rộng. Lần đầu lưu = tự tạo.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">ORG-FR-006 · FR-007</span>
+          <span class="tag tag-ac">3 AC</span>
+          <span class="tag tag-site">Tenant (khu Org)</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Xem hồ sơ đầy đủ <span class="ac-ref">AC-023</span></div>
+        <div class="state-item normal">Nhập lần đầu → tạo mới · Cập nhật <span class="ac-ref">AC-024</span></div>
+        <div class="state-item locked">Org khóa → chỉ xem, tắt nút Lưu <span class="ac-ref">AC-025</span></div>
+        <div class="state-item empty">Hồ sơ rỗng — form trống chờ nhập</div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- SET -->
+<div id="panel-set" class="module-panel">
+<div class="screen-list">
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">1</span>
+      <div class="screen-info">
+        <div class="screen-title">Danh sách nhóm cài đặt</div>
+        <div class="screen-desc">Menu hoặc tab hiển thị các nhóm cài đặt, sắp xếp theo thứ tự đã khai báo.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">SET-FR-001</span>
+          <span class="tag tag-ac">1 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Danh sách nhóm đúng thứ tự <span class="ac-ref">AC-001</span></div>
+        <div class="state-item empty">Không có nhóm nào (edge case)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">2</span>
+      <div class="screen-info">
+        <div class="screen-title">Form cài đặt theo nhóm</div>
+        <div class="screen-desc">Form hiện các mục trong nhóm: nhãn, mô tả, ô nhập đúng kiểu (text, số, email, mật khẩu, combobox, bật/tắt, ngày, ảnh…).</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">SET-FR-002</span>
+          <span class="tag tag-ac">4 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Hiện giá trị đã lưu <span class="ac-ref">AC-003</span></div>
+        <div class="state-item info">Hiện giá trị mặc định (chưa lưu) <span class="ac-ref">AC-004</span></div>
+        <div class="state-item locked">Mục readOnly → ô nhập bị khóa <span class="ac-ref">BR-007</span></div>
+        <div class="state-item normal">Ô nhập đúng kiểu giá trị <span class="ac-ref">AC-005</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">3</span>
+      <div class="screen-info">
+        <div class="screen-title">Lưu / Cập nhật / Xóa cài đặt</div>
+        <div class="screen-desc">Nút Lưu trên form nhóm, cập nhật một mục, xóa giá trị (trở về mặc định). Validation, mã hóa mật khẩu.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">SET-FR-003 · FR-005 · FR-006</span>
+          <span class="tag tag-ac">13 AC</span>
+          <span class="tag tag-site">Platform + Tenant</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Lưu thành công — tạo mới / cập nhật <span class="ac-ref">AC-006..008</span></div>
+        <div class="state-item error">Lỗi mục chỉ đọc <span class="ac-ref">AC-009</span></div>
+        <div class="state-item error">Lỗi validation (email, số) <span class="ac-ref">AC-010</span></div>
+        <div class="state-item error">Lỗi mật khẩu rỗng <span class="ac-ref">AC-011</span></div>
+        <div class="state-item normal">Xóa → quay về mặc định <span class="ac-ref">AC-021</span></div>
+        <div class="state-item error">Lỗi xóa mục chỉ đọc <span class="ac-ref">AC-022</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- OST -->
+<div id="panel-ost" class="module-panel">
+<div class="screen-list">
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">1</span>
+      <div class="screen-info">
+        <div class="screen-title">Cây cơ cấu tổ chức</div>
+        <div class="screen-desc">Tree view toàn bộ phòng ban. Mỗi node: tên, loại, trạng thái, số thành viên. Chọn → panel thành viên.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">OST-FR-011</span>
+          <span class="tag tag-ac">2 AC</span>
+          <span class="tag tag-site">Tenant (khu Org)</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Cây đầy đủ các cấp <span class="ac-ref">AC-035</span></div>
+        <div class="state-item normal">Chọn đơn vị → panel thành viên <span class="ac-ref">AC-036</span></div>
+        <div class="state-item empty">Org mới chưa có đơn vị</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">2</span>
+      <div class="screen-info">
+        <div class="screen-title">Form tạo đơn vị</div>
+        <div class="screen-desc">Mã, tên, loại đơn vị, chọn cha, chọn pháp nhân.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">OST-FR-001</span>
+          <span class="tag tag-ac">4 AC</span>
+          <span class="tag tag-site">Tenant (khu Org)</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Tạo thành công <span class="ac-ref">AC-001</span></div>
+        <div class="state-item error">Mã trùng <span class="ac-ref">AC-003</span></div>
+        <div class="state-item error">Pháp nhân vô hiệu <span class="ac-ref">AC-004</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">3</span>
+      <div class="screen-info">
+        <div class="screen-title">Form sửa đơn vị</div>
+        <div class="screen-desc">Sửa tên, loại, pháp nhân. Mã không đổi.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">OST-FR-002</span>
+          <span class="tag tag-ac">3 AC</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Sửa thành công <span class="ac-ref">AC-005</span></div>
+        <div class="state-item error">Mã trùng <span class="ac-ref">AC-006</span></div>
+        <div class="state-item locked">Mã luôn readonly</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">4</span>
+      <div class="screen-info">
+        <div class="screen-title">Di chuyển đơn vị</div>
+        <div class="screen-desc">Chọn cha mới hoặc đưa lên gốc. Không tạo vòng.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">OST-FR-003</span>
+          <span class="tag tag-ac">2 AC</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Di chuyển thành công</div>
+        <div class="state-item error">Cha mới vô hiệu <span class="ac-ref">AC-009</span></div>
+        <div class="state-item error">Tạo vòng trong cây <span class="ac-ref">AC-008</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">5</span>
+      <div class="screen-info">
+        <div class="screen-title">Vô hiệu / Kích hoạt đơn vị</div>
+        <div class="screen-desc">Chuyển trạng thái. Không xóa. Không vô hiệu khi còn vị trí hoạt động.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">OST-FR-004</span>
+          <span class="tag tag-ac">5 AC</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Vô hiệu / kích hoạt thành công <span class="ac-ref">AC-010, AC-012</span></div>
+        <div class="state-item error">Có vị trí hoạt động → từ chối <span class="ac-ref">AC-011</span></div>
+        <div class="state-item error">Cha vô hiệu → từ chối kích hoạt <span class="ac-ref">AC-013</span></div>
+        <div class="state-item info">Cấm xóa <span class="ac-ref">AC-014</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">6</span>
+      <div class="screen-info">
+        <div class="screen-title">Quản lý Pháp nhân</div>
+        <div class="screen-desc">Danh sách, tạo/sửa (mã, tên, MST, hồ sơ), vô hiệu hóa. Không xóa.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">OST-FR-005</span>
+          <span class="tag tag-ac">6 AC</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Tạo / sửa thành công <span class="ac-ref">AC-015</span></div>
+        <div class="state-item error">Mã pháp nhân trùng <span class="ac-ref">AC-016</span></div>
+        <div class="state-item error">Còn đơn vị gắn → từ chối vô hiệu <span class="ac-ref">AC-019</span></div>
+        <div class="state-item info">Cấm xóa, chỉ vô hiệu <span class="ac-ref">AC-020</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">7</span>
+      <div class="screen-info">
+        <div class="screen-title">Danh mục Loại đơn vị</div>
+        <div class="screen-desc">CRUD loại đơn vị: mã, tên, biểu tượng.</div>
+        <div class="screen-tags">
+          <span class="tag tag-should">Should</span>
+          <span class="tag tag-fr">OST-FR-006</span>
+          <span class="tag tag-ac">3 AC</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Thêm / sửa / xóa thành công <span class="ac-ref">AC-021..023</span></div>
+        <div class="state-item empty">Danh mục rỗng</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">8</span>
+      <div class="screen-info">
+        <div class="screen-title">Gán thành viên vào đơn vị</div>
+        <div class="screen-desc">Danh sách thành viên, form gán (người, chức vụ, ngạch, chức danh), sửa, vô hiệu.</div>
+        <div class="screen-tags">
+          <span class="tag tag-must">Must</span>
+          <span class="tag tag-fr">OST-FR-009</span>
+          <span class="tag tag-ac">3 AC</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Gán / sửa / vô hiệu thành công <span class="ac-ref">AC-030..032</span></div>
+        <div class="state-item empty">Đơn vị chưa có thành viên</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen-card" onclick="toggleCard(this)">
+    <div class="screen-head">
+      <span class="idx">9</span>
+      <div class="screen-info">
+        <div class="screen-title">Áp mẫu cơ cấu</div>
+        <div class="screen-desc">Chọn mẫu, đặt tên gốc, xem trước, xác nhận tạo hàng loạt.</div>
+        <div class="screen-tags">
+          <span class="tag tag-could">Could</span>
+          <span class="tag tag-fr">OST-FR-010</span>
+          <span class="tag tag-ac">2 AC</span>
+        </div>
+      </div>
+      <svg class="chevron" viewBox="0 0 20 20" fill="currentColor"><path d="M7.293 4.293a1 1 0 011.414 0L14.414 10l-5.707 5.707a1 1 0 01-1.414-1.414L11.586 10 7.293 5.707a1 1 0 010-1.414z"/></svg>
+    </div>
+    <div class="screen-body">
+      <div class="states-label">Trạng thái cần cover</div>
+      <div class="state-list">
+        <div class="state-item normal">Xem trước mẫu — chưa tạo thật <span class="ac-ref">AC-033</span></div>
+        <div class="state-item normal">Xác nhận → tạo toàn bộ <span class="ac-ref">AC-034</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- Dependency -->
+<div class="dep-section">
+  <h2>Thứ tự thực hiện</h2>
+  <div class="dep-flow">
+    <div class="dep-node">① TEN</div>
+    <span class="dep-arrow">→</span>
+    <div class="dep-node">② ORG</div>
+    <span class="dep-arrow">→</span>
+    <div class="dep-node">③ SET</div>
+    <span class="dep-arrow">→</span>
+    <div class="dep-node">④ OST</div>
+  </div>
+  <p class="dep-note">TEN trước vì ORG phụ thuộc (chọn tenant chủ). SET độc lập nhưng ít màn hình. OST nhiều nhất, để sau cùng.</p>
+
+  <div class="note-box" style="margin-top:1rem;">
+    <strong>Nợ tài liệu ảnh hưởng prototype:</strong><br>
+    • doc-debt #6 — Code site Tenant chưa có Create/Update Org<br>
+    • doc-debt #8, #10 — IAM chưa có DOC-04, chưa kiểm quyền chuyển tenant<br>
+    • doc-debt #9 — ADR tách 2 khu site Tenant chưa có<br>
+    • OST-FR-008 (vị trí) đã bỏ theo DEC-REQ-009<br>
+    • OST-FR-007 (chức danh) chuyển sang module CAT
+  </div>
+</div>
+
+<div class="footer">
+  Platform Prototype Plan — Nhóm A — 4 module · 23 màn hình · 29 FR · 123 AC
+</div>
+
+<script>
+function showTab(id) {
+  document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+  document.querySelectorAll('.module-panel').forEach(function(p) { p.classList.remove('active'); });
+  document.getElementById('panel-' + id).classList.add('active');
+  event.currentTarget.classList.add('active');
+}
+function toggleCard(card) {
+  if (event.target.closest && event.target.closest('a')) return;
+  card.classList.toggle('open');
+}
+</script>
+</body>
+</html>

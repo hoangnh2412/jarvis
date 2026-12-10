@@ -1,14 +1,17 @@
 using Asp.Versioning;
+using MiniExcelLibs;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using Platform.DDD.Domain.Shared.Enums;
-using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.ImportExport.API.Constants;
+using Platform.Modules.ImportExport.Application.Common.Validation;
 using Platform.Modules.ImportExport.API.Helpers;
 using Platform.Modules.ImportExport.API.Mapping;
 using Platform.Modules.ImportExport.API.Models;
+using Platform.Modules.ImportExport.Application.Schemas;
+using Platform.Modules.ImportExport.Application.Schemas.Models;
 using Platform.Modules.ImportExport.Domain.Constants;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.ImportExport.API.Controllers;
 
@@ -21,7 +24,8 @@ namespace Platform.Modules.ImportExport.API.Controllers;
 [Route("api/v{version:apiVersion}/templates")]
 public sealed class TemplatesController(
     ITemplateService templateService,
-    ILogger<TemplatesController> logger) : ControllerBase
+    IImportExportFieldSource fieldSource,
+    ILogger<TemplatesController> logger) : AppApiControllerBase
 {
     [HttpPost]
     [Consumes(ConfigurationKeys.MultipartFormData)]
@@ -30,8 +34,7 @@ public sealed class TemplatesController(
         [FromForm] CreateTemplateForm form,
         CancellationToken cancellationToken)
     {
-        if (form.File is null || form.File.Length == 0)
-            throw new BadRequestException(BaseErrorCode.Error, ImportExportApiMessages.FileRequired);
+        ImportExportRequestGuard.RequireFile(form.File?.Length);
 
         using var scope = BeginTemplateScope("Create", form.Code);
         logger.LogInformation(EngineLogMessages.ApiTemplateMutation, "Create", form.Code);
@@ -62,8 +65,7 @@ public sealed class TemplatesController(
         [FromBody] UpdateTemplateMetadataForm form,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(form.Name))
-            throw new BadRequestException(BaseErrorCode.Error, ImportExportApiMessages.TemplateNameRequired);
+        ImportExportRequestGuard.RequireTemplateName(form.Name);
 
         using var scope = BeginTemplateScope("UpdateMetadata", code);
         logger.LogInformation(EngineLogMessages.ApiTemplateMutation, "UpdateMetadata", code);
@@ -140,6 +142,130 @@ public sealed class TemplatesController(
         });
     }
 
+    /// <summary>
+    /// Đọc tiêu đề cột từ file Excel + map với field schema của entity → trả mappings hoàn chỉnh.
+    /// FE chỉ hiển thị, không tự match.
+    /// </summary>
+    [HttpPost("parse-headers")]
+    [Consumes(ConfigurationKeys.MultipartFormData)]
+    public async Task<ActionResult<ParseHeadersMappingResult>> ParseHeaders(
+        [FromForm] ParseHeadersForm form,
+        CancellationToken cancellationToken)
+    {
+        ImportExportRequestGuard.RequireFile(form.File?.Length);
+
+        var headerRow = form.HeaderRow < 1 ? 1 : form.HeaderRow;
+        var sheetName = form.SheetName?.Trim();
+
+        // 1. Đọc Excel headers bằng MiniExcel
+        await using var stream = form.File.OpenReadStream();
+
+        // Copy stream vào MemoryStream (MiniExcel cần seekable stream)
+        using var memoryStream = new MemoryStream();
+        await stream.CopyToAsync(memoryStream, cancellationToken);
+        memoryStream.Position = 0;
+
+        var sheetNames = MiniExcel.GetSheetNames(memoryStream);
+        if (sheetNames.Count == 0)
+            return Ok(new ParseHeadersMappingResult { SheetName = null, Mappings = [] });
+
+        var resolvedSheet = string.IsNullOrWhiteSpace(sheetName)
+            ? sheetNames[0]
+            : sheetNames.FirstOrDefault(s =>
+                  string.Equals(s.Trim(), sheetName, StringComparison.OrdinalIgnoreCase))
+              ?? sheetNames[0];
+
+        memoryStream.Position = 0;
+        var rows = await MiniExcel.QueryAsync(memoryStream, useHeaderRow: false, sheetName: resolvedSheet);
+        var headers = new List<string>();
+        var rowIndex = 0;
+        foreach (var row in rows)
+        {
+            rowIndex++;
+            if (rowIndex != headerRow) continue;
+            if (row is IDictionary<string, object> cells)
+            {
+                foreach (var cell in cells.Values)
+                {
+                    var value = cell?.ToString()?.Trim();
+                    if (!string.IsNullOrEmpty(value))
+                        headers.Add(value);
+                }
+            }
+            break;
+        }
+
+        // 2. Lấy field schemas nếu có entityKey
+        var entityKey = form.EntityKey?.Trim();
+        var fields = !string.IsNullOrWhiteSpace(entityKey)
+            ? fieldSource.GetFields(entityKey)
+            : [];
+
+        // 3. Build lookup: name + displayName → field (cho auto-match)
+        var byName = new Dictionary<string, ImportExportFieldSchema>(StringComparer.OrdinalIgnoreCase);
+        var byDisplay = new Dictionary<string, ImportExportFieldSchema>(StringComparer.OrdinalIgnoreCase);
+        foreach (var field in fields)
+        {
+            byName.TryAdd(field.Name.Trim(), field);
+            if (!string.Equals(field.Name, field.DisplayName, StringComparison.OrdinalIgnoreCase))
+                byDisplay.TryAdd(field.DisplayName.Trim(), field);
+        }
+
+        // 4. Map mỗi Excel header → field (by name, displayName, bỏ (*)); null nếu không match
+        var usedFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mappings = new List<ParseHeadersMapping>();
+
+        foreach (var header in headers)
+        {
+            var cleanHeader = header.Replace("(*)", "").Replace("*", "").Trim();
+            ImportExportFieldSchema? matched = null;
+
+            // Try exact/clean match on field name
+            if (byName.TryGetValue(header, out var f1) && usedFields.Add(f1.Name))
+                matched = f1;
+            else if (byName.TryGetValue(cleanHeader, out var f2) && usedFields.Add(f2.Name))
+                matched = f2;
+            // Try match on displayName
+            else if (byDisplay.TryGetValue(header, out var f3) && usedFields.Add(f3.Name))
+                matched = f3;
+            else if (byDisplay.TryGetValue(cleanHeader, out var f4) && usedFields.Add(f4.Name))
+                matched = f4;
+
+            mappings.Add(new ParseHeadersMapping
+            {
+                ColumnName = header,
+                FieldName = matched?.Name,
+                Required = matched?.Required ?? false,
+                Unique = false,
+                Regex = matched?.Regex,
+                MinLength = matched?.MinLength,
+                MaxLength = matched?.MaxLength,
+                Min = matched is { IsNumeric: true } ? matched.Min : null,
+                Max = matched is { IsNumeric: true } ? matched.Max : null,
+            });
+        }
+
+        // 5. Thêm field chưa match (không có trong Excel) — user có thể map thêm
+        foreach (var field in fields)
+        {
+            if (usedFields.Contains(field.Name)) continue;
+            mappings.Add(new ParseHeadersMapping
+            {
+                ColumnName = null,
+                FieldName = field.Name,
+                Required = field.Required,
+                Unique = false,
+                Regex = field.Regex,
+                MinLength = field.MinLength,
+                MaxLength = field.MaxLength,
+                Min = field is { IsNumeric: true } ? field.Min : null,
+                Max = field is { IsNumeric: true } ? field.Max : null,
+            });
+        }
+
+        return Ok(new ParseHeadersMappingResult { SheetName = resolvedSheet, Mappings = mappings });
+    }
+
     [HttpDelete("{code}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Delete(
@@ -170,8 +296,7 @@ public sealed class TemplatesController(
         string? fileName = null;
         if (form.File is not null)
         {
-            if (form.File.Length == 0)
-                throw new BadRequestException(BaseErrorCode.Error, ImportExportApiMessages.FileRequired);
+            ImportExportRequestGuard.RequireFile(form.File.Length);
 
             content = await ReadBytesAsync(form.File, cancellationToken);
             fileName = form.File.FileName;

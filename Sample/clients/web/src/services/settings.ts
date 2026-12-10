@@ -13,9 +13,9 @@ function unwrap<T>(body: unknown, fallback: string): T {
   if (typeof body === 'object' && body !== null && 'code' in body) {
     const platform = body as PlatformResponse<T>
     if (platform.data == null) {
-      throw new Error(
-        platform.error?.systemMessage || platform.error?.message || fallback,
-      )
+      // Envelope lỗi: ném nguyên body để page hiện `[code] message` của backend.
+      if (platform.error) throw platform
+      throw new Error(fallback)
     }
     return platform.data
   }
@@ -35,6 +35,7 @@ function mapFormItem(raw: Record<string, unknown>): SettingFormItem {
     isEncrypted: Boolean(raw.isEncrypted ?? raw.IsEncrypted),
     value: String(raw.value ?? raw.Value ?? ''),
     isPersisted: Boolean(raw.isPersisted ?? raw.IsPersisted),
+    inheritedFrom: (raw.inheritedFrom ?? raw.InheritedFrom ?? null) as string | null,
   }
 }
 

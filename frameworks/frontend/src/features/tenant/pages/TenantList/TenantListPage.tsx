@@ -2,12 +2,12 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
-import { Eye, Filter, Pencil, Plus, Power, Trash2 } from 'lucide-react'
+import { Eye, Filter, Lock, Pencil, Plus } from 'lucide-react'
 import { Button } from 'primereact/button'
-import { Tag } from 'primereact/tag'
 import { AdminList, type AdminListColumn, type RowActionItem } from '../../../../common/AdminList'
 import ConfirmDialog from '../../../../common/ConfirmDialog'
 import {
@@ -29,6 +29,7 @@ import {
   type FilterAst,
   type FilterParams,
 } from '../../../queryBuilder'
+import { TenantLockBadge } from '../../components/TenantLockBadge'
 import { TenantPageShell } from '../../components/TenantPageShell'
 import { TenantTable } from '../../components/TenantTable'
 import {
@@ -36,11 +37,8 @@ import {
   btnPrimaryClass,
 } from '../../components/fieldStyles'
 import { getTenantMessages, type TenantLocale } from '../../localization'
-import {
-  callDeleteTenant,
-  callGetTenantList,
-  callSetTenantStatus,
-} from '../../services'
+import { TENANT_PERMISSIONS, hasTenantPermission } from '../../permission'
+import { callGetTenantList, callSetTenantLock } from '../../services'
 import {
   getTenantCreatePath,
   getTenantDetailPath,
@@ -48,12 +46,11 @@ import {
   navigateTenant,
 } from '../../routes'
 import {
-  TENANT_STATUS_LABEL,
-  TENANT_STATUS_OPTIONS,
-  TenantStatus,
+  TENANT_LOCK_LEVEL,
+  TENANT_LOCK_LEVEL_OPTIONS,
   type GetTenantListParams,
   type Tenant,
-  type TenantStatusValue,
+  type TenantLockLevelValue,
 } from '../../types'
 import { unwrapTenantListResult } from '../../utils/apiData'
 import {
@@ -61,6 +58,14 @@ import {
   type TenantSlotContent,
 } from '../../utils'
 import { handleAction, type ActionProps } from '../../../../lib/handleAction'
+
+/** Yêu cầu đổi mức khoá đang chờ xác nhận */
+export type TenantPendingLock = {
+  tenant: Tenant
+  level: TenantLockLevelValue
+}
+
+const LOCK_LEVEL_VALUES = TENANT_LOCK_LEVEL_OPTIONS.map((o) => o.value)
 
 export type TenantListPageContentContext = {
   /** Data */
@@ -73,11 +78,11 @@ export type TenantListPageContentContext = {
   /** Filter / pagination state */
   searchInput: string
   search: string
-  statusFilter: TenantStatusValue | 'all'
+  lockFilter: TenantLockLevelValue | 'all'
   page: number
   size: number
   pageInput: string
-  statusOptions: { label: string; value: TenantStatusValue | 'all' }[]
+  lockOptions: { label: string; value: TenantLockLevelValue | 'all' }[]
   pageSizeOptions: { label: string; value: number }[]
   /** Applied QueryBuilder AST (UI); wire `query.filter` is JSON string */
   filterAst: FilterAst | null
@@ -87,7 +92,7 @@ export type TenantListPageContentContext = {
 
   /** Filter / pagination setters */
   setSearchInput: (value: string) => void
-  setStatusFilter: (value: TenantStatusValue | 'all') => void
+  setLockFilter: (value: TenantLockLevelValue | 'all') => void
   setPage: (page: number) => void
   setSize: (size: number) => void
   setPageInput: (value: string) => void
@@ -101,13 +106,12 @@ export type TenantListPageContentContext = {
   onCreate?: () => void
   onView?: (tenant: Tenant) => void
   onEdit?: (tenant: Tenant) => void
-  /** Mở confirm xoá (dùng ConfirmDialog mặc định của kit) */
-  requestDelete: (tenant: Tenant) => void
-  onToggleStatus: (tenant: Tenant) => void | Promise<void>
-  pendingDelete: Tenant | null
-  deleting: boolean
-  cancelDelete: () => void
-  confirmDelete: () => void | Promise<void>
+  /** Mở confirm đổi mức khoá (ConfirmDialog mặc định của kit) */
+  requestLockChange: (tenant: Tenant, level: TenantLockLevelValue) => void
+  pendingLock: TenantPendingLock | null
+  changingLock: boolean
+  cancelLockChange: () => void
+  confirmLockChange: () => void | Promise<void>
 
   /** UI mặc định (có thể tái sử dụng từng phần) */
   DefaultToolbar: ReactNode
@@ -139,25 +143,33 @@ export type TenantListPageProps = {
    */
   useRoutes?: boolean
   /**
+   * Mã quyền của người dùng (từ `/api/v1/me`). Có truyền thì ẩn nút theo `Platform.Tenant.Create|Update|Delete`;
+   * không truyền = hiện hết (host cũ không gãy). `*` / `System.All` = mọi quyền.
+   */
+  grants?: readonly string[]
+  /**
    * Action callback kiểu jQuery ajax: `before` / `onSubmit` / `success` / `error` / `complete`.
    */
   callback?: {
-    delete?: ActionProps<{ tenant: Tenant }, Tenant>
-    toggleStatus?: ActionProps<{ tenant: Tenant }, Tenant>
+    /** Đổi mức khoá — mặc định `PATCH v1/platform/tenants/{id}/lock` body `{ level }` */
+    setLock?: ActionProps<
+      { tenant: Tenant; level: TenantLockLevelValue },
+      { id: string; level: TenantLockLevelValue }
+    >
   }
   /**
    * Hiện QueryBuilder phía trên toolbar (fake fields / API fields).
    * @default true
    */
   withQueryBuilder?: boolean
-  /** Gọi khi query (search/page/size/status/filter) đổi — dùng khi controlled */
+  /** Gọi khi query (search/page/size/lockLevel/filter) đổi — dùng khi controlled. Host giữ tham chiếu ổn định. */
   onQueryChange?: (query: GetTenantListParams) => void
   headerActions?: ReactNode
   content?: TenantSlotContent<TenantListPageContentContext>
   withShell?: boolean
   /**
-   * `false` = không render ConfirmDialog xoá mặc định.
-   * Dùng khi custom confirm qua `content` (`pendingDelete` / `confirmDelete`).
+   * `false` = không render ConfirmDialog đổi mức khoá mặc định.
+   * Dùng khi custom confirm qua `content` (`pendingLock` / `confirmLockChange`).
    * @default true
    */
   withDialogs?: boolean
@@ -165,7 +177,7 @@ export type TenantListPageProps = {
 
 function buildQuery(input: {
   search: string
-  statusFilter: TenantStatusValue | 'all'
+  lockFilter: TenantLockLevelValue | 'all'
   page: number
   size: number
   filter?: FilterAst | string | null
@@ -178,7 +190,7 @@ function buildQuery(input: {
   }
   const search = input.search.trim()
   if (search) query.search = search
-  if (input.statusFilter !== 'all') query.status = input.statusFilter
+  if (input.lockFilter !== 'all') query.lockLevel = input.lockFilter
 
   const ast =
     typeof input.filter === 'string'
@@ -209,6 +221,7 @@ export function TenantListPage({
   onView,
   onEdit,
   useRoutes = true,
+  grants,
   callback,
   onQueryChange,
   headerActions,
@@ -219,16 +232,21 @@ export function TenantListPage({
 }: TenantListPageProps) {
   const messages = getTenantMessages(locale)
   const controlled = itemsProp != null
+  // Không truyền grants = hiện hết để host khác không gãy.
+  const canCreate = !grants || hasTenantPermission(grants, TENANT_PERMISSIONS.create)
+  const canUpdate = !grants || hasTenantPermission(grants, TENANT_PERMISSIONS.update)
+  const canLock = !grants || hasTenantPermission(grants, TENANT_PERMISSIONS.lock)
 
   const [internalItems, setInternalItems] = useState<Tenant[]>([])
+  const requestSeq = useRef(0)
   const [internalTotal, setInternalTotal] = useState(0)
   const [internalLoading, setInternalLoading] = useState(!controlled)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const [searchInput, setSearchInput] = useState(initialQuery?.search ?? '')
   const [search, setSearch] = useState(initialQuery?.search ?? '')
-  const [statusFilter, setStatusFilter] = useState<TenantStatusValue | 'all'>(
-    initialQuery?.status ?? 'all',
+  const [lockFilter, setLockFilter] = useState<TenantLockLevelValue | 'all'>(
+    initialQuery?.lockLevel ?? 'all',
   )
   const [appliedFilter, setAppliedFilter] = useState<FilterAst | null>(() =>
     parseFilterInput(initialQuery?.filter),
@@ -263,13 +281,13 @@ export function TenantListPage({
     initialColumns: initialQuery?.columns ?? '',
   })
 
-  const [pendingDelete, setPendingDelete] = useState<Tenant | null>(null)
-  const [deleting, setDeleting] = useState(false)
+  const [pendingLock, setPendingLock] = useState<TenantPendingLock | null>(null)
+  const [changingLock, setChangingLock] = useState(false)
 
   // QueryBuilder filter dùng test company/employees APIs — không gửi vào tenant list
   const query = buildQuery({
     search,
-    statusFilter,
+    lockFilter,
     page,
     size,
     filter: null,
@@ -288,7 +306,7 @@ export function TenantListPage({
   const fetchTenants = useCallback(async () => {
     const nextQuery = buildQuery({
       search,
-      statusFilter,
+      lockFilter,
       page,
       size,
       filter: null,
@@ -297,28 +315,33 @@ export function TenantListPage({
       onQueryChange?.(nextQuery)
       return
     }
+    // Bộ đếm chặn response cũ đè kết quả mới khi đổi bộ lọc / gõ tìm liên tiếp.
+    const seq = requestSeq.current + 1
+    requestSeq.current = seq
     setInternalLoading(true)
     setLoadError(null)
     try {
       const res = await callGetTenantList(nextQuery)
+      if (seq !== requestSeq.current) return
       const result = unwrapTenantListResult(res)
       setInternalItems(result.items)
       setInternalTotal(result.total)
     } catch (error) {
-      const message = getErrorMessage(error, messages.form.saveError)
+      if (seq !== requestSeq.current) return
+      const message = getErrorMessage(error, messages.form.loadError)
       setLoadError(message)
       notify.error(message)
     } finally {
-      setInternalLoading(false)
+      if (seq === requestSeq.current) setInternalLoading(false)
     }
   }, [
     controlled,
     search,
-    statusFilter,
+    lockFilter,
     page,
     size,
     onQueryChange,
-    messages.form.saveError,
+    messages.form.loadError,
   ])
 
   useEffect(() => {
@@ -381,74 +404,46 @@ export function TenantListPage({
     console.log('[TenantList] QueryBuilder cleared')
   }, [qb.reset])
 
-  const defaultDelete = async (tenant: Tenant) => {
-    await callDeleteTenant(tenant.id)
-  }
-
-  const defaultToggleStatus = async (tenant: Tenant) => {
-    const next =
-      tenant.status === TenantStatus.Active
-        ? TenantStatus.Inactive
-        : TenantStatus.Active
-    await callSetTenantStatus(tenant.id, { status: next })
-  }
-
-  const handleConfirmDelete = async () => {
-    if (!pendingDelete) return
-    setDeleting(true)
+  const handleConfirmLock = async () => {
+    if (!pendingLock) return
+    setChangingLock(true)
     try {
       const outcome = await handleAction({
-        ctx: { tenant: pendingDelete },
-        callback: callback?.delete,
-        defaultSubmit: defaultDelete,
-        getPayload: ({ tenant }) => tenant,
+        ctx: { tenant: pendingLock.tenant, level: pendingLock.level },
+        callback: callback?.setLock,
+        defaultSubmit: async ({ id, level }) => {
+          await callSetTenantLock(id, level)
+        },
+        getPayload: ({ tenant, level }) => ({ id: tenant.id, level }),
         onSuccess: async () => {
+          setPendingLock(null)
           await fetchTenants()
         },
       })
       if (outcome.status === 'cancelled') return
-      notify.success(messages.form.deleteSuccess)
-      setPendingDelete(null)
+      notify.success(messages.lock.success)
     } catch (error) {
       notify.error(getErrorMessage(error, messages.form.saveError))
     } finally {
-      setDeleting(false)
+      setChangingLock(false)
     }
   }
 
-  const handleToggleStatus = async (tenant: Tenant) => {
-    try {
-      const outcome = await handleAction({
-        ctx: { tenant },
-        callback: callback?.toggleStatus,
-        defaultSubmit: defaultToggleStatus,
-        getPayload: ({ tenant: t }) => t,
-        onSuccess: async () => {
-          await fetchTenants()
-        },
-      })
-      if (outcome.status === 'cancelled') return
-      notify.success(
-        tenant.status === TenantStatus.Active
-          ? 'Đã ngừng hoạt động tenant'
-          : 'Đã kích hoạt tenant',
-      )
-    } catch (error) {
-      notify.error(getErrorMessage(error, messages.form.saveError))
-    }
-  }
+  const requestLockChange = (tenant: Tenant, level: TenantLockLevelValue) =>
+    setPendingLock({ tenant, level })
 
-  const statusOptions = [
-    { label: 'Tất cả trạng thái', value: 'all' as const },
-    ...TENANT_STATUS_OPTIONS.map((o) => ({
-      label: o.label,
-      value: o.value,
+  const lockOptions: { label: string; value: TenantLockLevelValue | 'all' }[] = [
+    { label: messages.lock.filterAll, value: 'all' },
+    ...LOCK_LEVEL_VALUES.map((level) => ({
+      label: messages.lock.levels[level],
+      value: level,
     })),
   ]
 
-  const handleCreate =
-    onCreate ??
-    (useRoutes ? () => navigateTenant(getTenantCreatePath()) : undefined)
+  const handleCreate = canCreate
+    ? onCreate ??
+      (useRoutes ? () => navigateTenant(getTenantCreatePath()) : undefined)
+    : undefined
 
   const handleView =
     onView ??
@@ -456,11 +451,12 @@ export function TenantListPage({
       ? (tenant: Tenant) => navigateTenant(getTenantDetailPath(tenant.id))
       : undefined)
 
-  const handleEdit =
-    onEdit ??
-    (useRoutes
-      ? (tenant: Tenant) => navigateTenant(getTenantEditPath(tenant.id))
-      : undefined)
+  const handleEdit = canUpdate
+    ? onEdit ??
+      (useRoutes
+        ? (tenant: Tenant) => navigateTenant(getTenantEditPath(tenant.id))
+        : undefined)
+    : undefined
 
   const appliedFilterParams = useMemo((): FilterParams => {
     if (!appliedFilter) return toFilterParams(null)
@@ -471,15 +467,21 @@ export function TenantListPage({
     }
   }, [appliedFilter])
 
+  // `/platform/tenants` trả cả mảng (không nhận page/size) → cắt trang ở client; controlled thì host đã cắt sẵn.
+  const pageItems = useMemo(
+    () => (controlled ? items : items.slice((page - 1) * size, page * size)),
+    [controlled, items, page, size],
+  )
+
   const defaultTable = (
     <TenantTable
-      items={items}
+      items={pageItems}
       loading={loading}
       emptyMessage={loadError ?? messages.list.empty}
+      locale={locale}
       onView={handleView}
       onEdit={handleEdit}
-      onDelete={(t) => setPendingDelete(t)}
-      onToggleStatus={handleToggleStatus}
+      onChangeLock={canLock ? requestLockChange : undefined}
     />
   )
 
@@ -567,12 +569,14 @@ export function TenantListPage({
       value: (tenant) => tenant.name,
     },
     {
-      key: 'status',
-      label: 'Trạng thái',
+      key: 'lock',
+      label: messages.lock.column,
       render: (tenant) => (
-        <Tag severity={tenant.status === TenantStatus.Active ? 'success' : 'secondary'}>
-          {TENANT_STATUS_LABEL[tenant.status]}
-        </Tag>
+        <TenantLockBadge
+          lockLevel={tenant.lockLevel}
+          effectiveLockLevel={tenant.effectiveLockLevel}
+          locale={locale}
+        />
       ),
     },
     {
@@ -591,15 +595,17 @@ export function TenantListPage({
     if (handleEdit) {
       actions.push({ id: 'edit', label: 'Sửa', icon: Pencil, onClick: () => handleEdit(tenant) })
     }
-    actions.push(
-      { id: 'status', label: 'Đổi trạng thái', icon: Power, onClick: () => void handleToggleStatus(tenant) },
-      {
-        id: 'delete',
-        label: 'Xóa',
-        icon: Trash2,
-        danger: true,
-        separatorBefore: true,
-        onClick: () => setPendingDelete(tenant),
+    if (!canLock) return actions
+    LOCK_LEVEL_VALUES.filter((level) => level !== tenant.lockLevel).forEach(
+      (level, index) => {
+        actions.push({
+          id: `lock-${level}`,
+          label: messages.lock.actions[level],
+          icon: Lock,
+          danger: level === TENANT_LOCK_LEVEL.readWrite,
+          separatorBefore: index === 0 && actions.length > 0,
+          onClick: () => requestLockChange(tenant, level),
+        })
       },
     )
     return actions
@@ -609,7 +615,8 @@ export function TenantListPage({
     <>
       {toolbar}
       <AdminList
-        items={items}
+        // `paging` báo AdminList dữ liệu đã cắt trang sẵn (`pageItems`).
+        items={pageItems}
         columns={tenantColumns}
         loading={loading}
         searchValue={searchInput}
@@ -621,17 +628,17 @@ export function TenantListPage({
         paging={{ total, page, size, onPageChange: setPage, onSizeChange: setSize }}
         extraActions={(
           <select
-            aria-label="Trạng thái"
+            aria-label={messages.lock.filterLabel}
             className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm"
-            value={statusFilter}
+            value={lockFilter}
             onChange={(event) => {
               const value = event.target.value
-              setStatusFilter(value === 'all' ? 'all' : Number(value) as TenantStatusValue)
+              const next = LOCK_LEVEL_VALUES.find((level) => level === value)
+              setLockFilter(next ?? 'all')
               setPage(1)
             }}
           >
-            <option value="all">Tất cả</option>
-            {TENANT_STATUS_OPTIONS.map((option) => (
+            {lockOptions.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
@@ -659,19 +666,19 @@ export function TenantListPage({
     totalPages,
     searchInput,
     search,
-    statusFilter,
+    lockFilter,
     page,
     size,
     pageInput,
-    statusOptions,
+    lockOptions,
     pageSizeOptions: [...DEFAULT_LIST_PAGE_SIZE_OPTIONS],
     filterAst: appliedFilter,
     filterParams: appliedFilterParams,
     applyFilter,
     clearFilter,
     setSearchInput,
-    setStatusFilter: (value) => {
-      setStatusFilter(value)
+    setLockFilter: (value) => {
+      setLockFilter(value)
       setPage(1)
     },
     setPage,
@@ -686,12 +693,11 @@ export function TenantListPage({
     onCreate: handleCreate,
     onView: handleView,
     onEdit: handleEdit,
-    requestDelete: (tenant) => setPendingDelete(tenant),
-    onToggleStatus: handleToggleStatus,
-    pendingDelete,
-    deleting,
-    cancelDelete: () => setPendingDelete(null),
-    confirmDelete: handleConfirmDelete,
+    requestLockChange,
+    pendingLock,
+    changingLock,
+    cancelLockChange: () => setPendingLock(null),
+    confirmLockChange: handleConfirmLock,
     DefaultToolbar: toolbar,
     DefaultTable: defaultTable,
     DefaultPagination: paginationBar,
@@ -702,17 +708,20 @@ export function TenantListPage({
 
   const dialog = (
     <ConfirmDialog
-      open={Boolean(pendingDelete)}
-      onClose={() => setPendingDelete(null)}
-      onConfirm={handleConfirmDelete}
-      loading={deleting}
-      title="Xoá tenant?"
+      open={Boolean(pendingLock)}
+      onClose={() => setPendingLock(null)}
+      onConfirm={() => void handleConfirmLock()}
+      loading={changingLock}
+      variant={
+        pendingLock?.level === TENANT_LOCK_LEVEL.readWrite ? 'danger' : 'primary'
+      }
+      title={messages.lock.confirmTitle}
       description={
-        pendingDelete
-          ? `Tenant 「${pendingDelete.code}」 sẽ bị xoá mềm và không còn phục vụ request.`
+        pendingLock
+          ? `Tenant 「${pendingLock.tenant.code}」: ${messages.lock.levels[pendingLock.tenant.lockLevel]} → ${messages.lock.levels[pendingLock.level]}. ${messages.lock.hints[pendingLock.level]} ${messages.lock.takesEffect}`
           : undefined
       }
-      confirmText="Xoá"
+      confirmText={messages.lock.confirmText}
     />
   )
 

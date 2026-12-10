@@ -11,7 +11,7 @@ export type LegalEntityProfileDialogProps = {
 
 export function LegalEntityProfileDialog({ entity, onClose }: LegalEntityProfileDialogProps) {
   const initial = legalEntityToCompanyForm(entity)
-  const subtitle = [entity.code, entity.taxId].filter(Boolean).join(' · ')
+  const subtitle = [entity.code, entity.taxCode].filter(Boolean).join(' · ')
 
   return (
     <FeatureDialog

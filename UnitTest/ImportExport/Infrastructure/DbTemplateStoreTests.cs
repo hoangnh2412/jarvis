@@ -102,7 +102,7 @@ public sealed class DbTemplateStoreTests : IDisposable
         SetWorkingTenant(null);
         var ex = await Assert.ThrowsAsync<InvalidTemplateException>(() =>
             _sut.SaveAsync(CreateTemplate("X", "PK"u8.ToArray())));
-        Assert.Equal(EngineMessages.TenantRequired, ex.Message);
+        Assert.Equal(EngineMessages.TenantRequired, ex.SystemMessage);
     }
 
     public void Dispose()

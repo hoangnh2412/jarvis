@@ -79,6 +79,7 @@ public static class PlatformSettingExtensions
     private static void RegisterCore(IHostApplicationBuilder builder)
     {
         builder.Services.AddEncryptionOptions();
+        builder.Services.TryAddScoped<ISettingScope, TenantSettingScope>();
 
         // Registry đọc mọi ISettingDefinitionProvider đã đăng ký (AddProvider) lúc resolve lần đầu.
         builder.Services.TryAddSingleton<ISettingDefinitionRegistry>(sp =>

@@ -1,4 +1,5 @@
 using Platform.DDD.Domain.Entities;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Tenants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -15,7 +16,7 @@ public class Tenant : BaseEntity<Guid>, ITenantCatalogEntity
 
     public string Name { get; set; } = string.Empty;
 
-    public bool IsActive { get; set; } = true;
+    public CatalogLockLevel LockLevel { get; set; } = CatalogLockLevel.None;
 }
 
 public class TenantEntityConfiguration : IEntityTypeConfiguration<Tenant>

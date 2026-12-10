@@ -23,7 +23,8 @@ public static class PlatformOrgsExtensions
         builder.Services.TryAddScoped<IOrgTenantVisibility, SelfOrgTenantVisibility>();
         builder.Services.TryAddScoped<IOrgManager, OrgManager<TOrg, TTenant>>();
         builder.Services.TryAddScoped<IOrgCatalog, OrgCatalog<TOrg>>();
-        builder.Services.AddScoped<IOrgTenantScopeValidator, OrgCatalogTenantScopeValidator>();
+        builder.Services.AddScoped<IOrgTenantScopeValidator, OrgCatalogTenantScopeValidator<TOrg>>();
+        builder.Services.TryAddScoped<ICatalogLockReader, OrgCatalogLockReader<TOrg>>();
         builder.Services.TryAddSingleton<IOrgCatalogEventPublisher, NullOrgCatalogEventPublisher>();
 
         return new PlatformOrgsBuilder<TOrg, TTenant>(builder);

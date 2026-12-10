@@ -2,12 +2,12 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using Platform.DDD.Domain.Shared.Enums;
-using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.ImportExport.API.Constants;
+using Platform.Modules.ImportExport.Application.Common.Validation;
 using Platform.Modules.ImportExport.API.Helpers;
 using Platform.Modules.ImportExport.API.Models;
 using Platform.Modules.ImportExport.Domain.Constants;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.ImportExport.API.Controllers;
 
@@ -20,7 +20,7 @@ namespace Platform.Modules.ImportExport.API.Controllers;
 public sealed class ExcelController(
     IImportService importService,
     IExportService exportService,
-    ILogger<ExcelController> logger) : ControllerBase
+    ILogger<ExcelController> logger) : AppApiControllerBase
 {
     [HttpPost("import/validate")]
     [Consumes("multipart/form-data")]
@@ -41,15 +41,13 @@ public sealed class ExcelController(
         ImportCoreAsync(request, ImportExecutionPhase.Import, cancellationToken);
 
     [HttpPost("export")]
+    [AllowWhenReadOnly]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(FileContentResult))]
     public async Task<IActionResult> Export(
         [FromBody] ExportApiRequest request,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.TemplateCode))
-            throw new BadRequestException(BaseErrorCode.Error, ImportExportApiMessages.TemplateCodeRequired);
-
-        var templateCode = request.TemplateCode.Trim();
+        var templateCode = ImportExportRequestGuard.RequireTemplateCode(request.TemplateCode);
         using var scope = logger.BeginScope(new Dictionary<string, object?>
         {
             [LogPropertyNames.Operation] = "Export",
@@ -72,7 +70,7 @@ public sealed class ExcelController(
 
         var result = await exportService.ExportAsync(new ExportRequest<IReadOnlyDictionary<string, object?>>
         {
-            TemplateCode = request.TemplateCode,
+            TemplateCode = templateCode,
             Data = data,
             FileName = request.FileName
         }, cancellationToken);
@@ -85,14 +83,9 @@ public sealed class ExcelController(
         ImportExecutionPhase phase,
         CancellationToken cancellationToken)
     {
-        if (request.File is null || request.File.Length == 0)
-            throw new BadRequestException(BaseErrorCode.Error, ImportExportApiMessages.FileRequired);
-
-        if (string.IsNullOrWhiteSpace(request.TemplateCode))
-            throw new BadRequestException(BaseErrorCode.Error, ImportExportApiMessages.TemplateCodeRequired);
-
-        var templateCode = request.TemplateCode.Trim();
-        var fileName = request.File.FileName;
+        ImportExportRequestGuard.RequireFile(request.File?.Length);
+        var templateCode = ImportExportRequestGuard.RequireTemplateCode(request.TemplateCode);
+        var fileName = request.File!.FileName;
         var entityKey = request.EntityKey?.Trim();
         var phaseName = phase.ToString();
 
@@ -114,7 +107,7 @@ public sealed class ExcelController(
         await using var fileStream = request.File.OpenReadStream();
         var result = await importService.ImportAsync(new ImportRequest
         {
-            TemplateCode = request.TemplateCode,
+            TemplateCode = templateCode,
             FileStream = fileStream,
             FileName = fileName,
             Phase = phase,
@@ -127,9 +120,7 @@ public sealed class ExcelController(
             result.FailedRowCount,
             result.SavedCount);
 
-        if (result.FailedRowCount > 0 && result.ValidRowCount == 0)
-            return UnprocessableEntity(payload);
-
+        ImportExportRequestGuard.ThrowIfAllRowsFailed(result, payload);
         return Ok(payload);
     }
 }

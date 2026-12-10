@@ -13,7 +13,10 @@ using Platform.BlobStoring.Extensions;
 using Platform.Modules.Files;
 using Platform.Modules.Files.API.Extensions;
 using Platform.Modules.Files.Extensions;
+using Platform.Mvc.ExceptionHandling;
 using UnitTest.Files.Helpers;
+
+using UnitTest.Infrastructure;
 
 namespace UnitTest.Files.Integration;
 
@@ -35,7 +38,7 @@ public class FilesHttpContractTests
     [Fact]
     public async Task Upload_With_Traversal_FileName_Returns_400_With_ErrorCode()
     {
-        await using var server = await FilesTestServer.CreateAsync();
+        await using var server = await FilesTestServer.CreateAsync(useResponseWrapper: true);
 
         using var content = CreateUploadContent("payload", "../escape.txt");
         var response = await server.Client.PostAsync(
@@ -45,14 +48,14 @@ public class FilesHttpContractTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var body = await ReadJsonAsync(response);
-        Assert.Equal(FileErrorCode.InvalidPath, body.GetProperty("code").GetString());
-        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("message").GetString()));
+        AssertErrorCode(body, FileErrorCode.InvalidPath);
+        Assert.False(string.IsNullOrWhiteSpace(body.GetProperty("error").GetProperty("message").GetString()));
     }
 
     [Fact]
     public async Task Download_With_Traversal_FileName_Returns_400_With_ErrorCode()
     {
-        await using var server = await FilesTestServer.CreateAsync();
+        await using var server = await FilesTestServer.CreateAsync(useResponseWrapper: true);
 
         var response = await server.Client.GetAsync(
             $"{FilesBase}/invoices/download?fileName=..%2Fsecret.pdf");
@@ -60,13 +63,13 @@ public class FilesHttpContractTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var body = await ReadJsonAsync(response);
-        Assert.Equal(FileErrorCode.InvalidPath, body.GetProperty("code").GetString());
+        AssertErrorCode(body, FileErrorCode.InvalidPath);
     }
 
     [Fact]
     public async Task Delete_Bucket_With_Traversal_Prefix_Returns_400_With_ErrorCode()
     {
-        await using var server = await FilesTestServer.CreateAsync();
+        await using var server = await FilesTestServer.CreateAsync(useResponseWrapper: true);
 
         var response = await server.Client.DeleteAsync(
             $"{FilesBase}/invoices?prefix=..%2Fother");
@@ -74,7 +77,7 @@ public class FilesHttpContractTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var body = await ReadJsonAsync(response);
-        Assert.Equal(FileErrorCode.InvalidPath, body.GetProperty("code").GetString());
+        AssertErrorCode(body, FileErrorCode.InvalidPath);
     }
 
     [Fact]
@@ -114,7 +117,7 @@ public class FilesHttpContractTests
     }
 
     [Fact]
-    public async Task Get_Tree_Returns_501_When_Tree_Provider_Not_Registered()
+    public async Task Get_Tree_Returns_TreeNotSupported_When_Tree_Provider_Not_Registered()
     {
         var rootPath = Path.Combine(Path.GetTempPath(), "platform-files-http", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(rootPath);
@@ -133,8 +136,13 @@ public class FilesHttpContractTests
             options.AssumeDefaultVersionWhenUnspecified = true;
             options.ReportApiVersions = true;
         });
+        FilesTestServer.ConfigureResponseWrapper(builder.Services);
+        TestRealmAuthentication.AddAppRealm(builder.Services);
 
         var app = builder.Build();
+        app.UseMiddleware<ApiResponseWrapperMiddleware>();
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapControllers();
         await app.StartAsync();
 
@@ -143,11 +151,11 @@ public class FilesHttpContractTests
             var client = app.GetTestClient();
             var response = await client.GetAsync($"{FilesBase}/tree");
 
-            Assert.Equal(HttpStatusCode.NotImplemented, response.StatusCode);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
 
             var body = await ReadJsonAsync(response);
-            Assert.Equal(FileErrorCode.TreeNotSupported, body.GetProperty("code").GetString());
-            Assert.Contains("FileSystem", body.GetProperty("message").GetString(), StringComparison.OrdinalIgnoreCase);
+            AssertErrorCode(body, FileErrorCode.TreeNotSupported);
+            Assert.Contains("FileSystem", body.GetProperty("error").GetProperty("systemMessage").GetString(), StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -219,7 +227,7 @@ public class FilesHttpContractTests
     [Fact]
     public async Task Delete_Batch_With_Traversal_Path_Returns_400_With_ErrorCode()
     {
-        await using var server = await FilesTestServer.CreateAsync();
+        await using var server = await FilesTestServer.CreateAsync(useResponseWrapper: true);
 
         using var body = new StringContent("[\"ok.pdf\",\"../bad.pdf\"]", Encoding.UTF8, "application/json");
         var response = await server.Client.PostAsync($"{FilesBase}/invoices/delete-batch", body);
@@ -227,8 +235,12 @@ public class FilesHttpContractTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var json = await ReadJsonAsync(response);
-        Assert.Equal(FileErrorCode.InvalidPath, json.GetProperty("code").GetString());
+        AssertErrorCode(json, FileErrorCode.InvalidPath);
     }
+
+    /// <summary>Envelope lỗi: <c>code</c> = <c>{EntryAssembly}:{mã}</c>.</summary>
+    private static void AssertErrorCode(JsonElement body, string code) =>
+        Assert.EndsWith($":{code}", body.GetProperty("code").GetString(), StringComparison.Ordinal);
 
     private static MultipartFormDataContent CreateUploadContent(string payload, string formFileName)
     {

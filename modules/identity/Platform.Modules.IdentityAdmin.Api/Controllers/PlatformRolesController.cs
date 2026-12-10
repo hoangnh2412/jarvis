@@ -4,19 +4,20 @@ using Microsoft.AspNetCore.Mvc;
 using Platform.DDD.Application.Contracts.Commands;
 using Platform.DDD.Application.Contracts.Queries;
 using Platform.Modules.IdentityAdmin.Api.Models;
+using Platform.Modules.IdentityAdmin.Authorization;
 using Platform.Modules.IdentityAdmin.Commands;
 using Platform.Modules.IdentityAdmin.Queries;
-using Platform.Tenants;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.IdentityAdmin.Api.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
-[Authorize(Policy = TenantPermissions.View)]
+[Authorize(Policy = PlatformRolePermissions.View)]
 [Route("api/v{version:apiVersion}/platform/roles")]
 public sealed class PlatformRolesController(
     IAsyncCommandDispatcher commands,
-    IAsyncQueryDispatcher queries) : ControllerBase
+    IAsyncQueryDispatcher queries) : PlatformApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
@@ -33,7 +34,7 @@ public sealed class PlatformRolesController(
     }
 
     [HttpPost]
-    [Authorize(Policy = TenantPermissions.Manage)]
+    [Authorize(Policy = PlatformRolePermissions.Create)]
     public async Task<IActionResult> Create([FromBody] IdentityRoleWrite input, CancellationToken cancellationToken)
     {
         var result = await commands.DispatchAsync<CreateRoleCommand, CreateRoleResponse>(new CreateRoleCommand
@@ -47,7 +48,7 @@ public sealed class PlatformRolesController(
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Policy = TenantPermissions.Manage)]
+    [Authorize(Policy = PlatformRolePermissions.Update)]
     public async Task<IActionResult> Update(Guid id, [FromBody] IdentityRoleWrite input, CancellationToken cancellationToken)
     {
         await commands.DispatchAsync(new UpdateRoleCommand
@@ -62,7 +63,7 @@ public sealed class PlatformRolesController(
     }
 
     [HttpPut("{id:guid}/permissions")]
-    [Authorize(Policy = TenantPermissions.Manage)]
+    [Authorize(Policy = PlatformRolePermissions.Update)]
     public async Task<IActionResult> SetPermissions(Guid id, [FromBody] IdentityRolePermissionsWrite input, CancellationToken cancellationToken)
     {
         await commands.DispatchAsync(new SetRolePermissionsCommand
@@ -74,10 +75,14 @@ public sealed class PlatformRolesController(
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Policy = TenantPermissions.Manage)]
+    [Authorize(Policy = PlatformRolePermissions.Delete)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
         await commands.DispatchAsync(new DeleteRoleCommand { RoleId = id }, cancellationToken);
         return Ok();
     }
+
+    /// <summary>IAM-BR-037: danh sách mẫu vai trò tham chiếu — dữ liệu tĩnh, không DB.</summary>
+    [HttpGet("templates")]
+    public IActionResult Templates() => Ok(RoleTemplateDefinitions.All);
 }

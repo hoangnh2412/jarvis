@@ -23,14 +23,17 @@ public static class HostApplicationBuilderExtension
             options.InvalidModelStateResponseFactory = actionContext =>
             {
                 return new BadRequestObjectResult(new BaseResponse(
-                    code: BaseErrorCode.Error,
-                    error: new BaseResponseError
+                    code: BaseErrorCode.BadRequest,
+                    error: new BaseResponseError(ErrorCodeHelper.GetMessage(BaseErrorCode.BadRequest))
                     {
                         Details = actionContext.ModelState.Select(x => new BaseResponseErrorDetail
                         {
                             Field = x.Key,
                             Codes = x.Value?.Errors.Select(y => y.ErrorMessage).ToList(),
-                            SystemMessages = x.Value?.Errors.Select(y => $"{y.ErrorMessage} - {ErrorCodeHelper.GetMessage(y.ErrorMessage)}").ToList(),
+                            // ErrorMessage là mã lỗi ⇒ kèm câu catalog; câu tự do giữ nguyên.
+                            SystemMessages = x.Value?.Errors.Select(y => ErrorCodeHelper.IsErrorCode(y.ErrorMessage)
+                                ? $"{y.ErrorMessage} - {ErrorCodeHelper.GetMessage(y.ErrorMessage)}"
+                                : y.ErrorMessage).ToList(),
                         }).ToList()
                     }
                 ));

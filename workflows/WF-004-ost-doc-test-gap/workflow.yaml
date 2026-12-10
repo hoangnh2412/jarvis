@@ -1,0 +1,113 @@
+# Workflow hồi tố — ghi lại việc đã thực thi KHÔNG qua quy trình router-plan.
+# Phát hiện vi phạm: retro LSN-004 (minipower-router § Triage).
+
+id: WF-004
+type: refactor
+title: "Bổ sung tài liệu thiếu (sad, nfr, tc) + unit test + autotest E2E cho module OST"
+module: OST
+status: done
+stop_reason: "Hồi tố — việc đã thực thi thẳng trong chat không qua router-plan, ghi lại dấu vết theo yêu cầu người dùng"
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-02T23:30:00+07:00
+    content: "Người dùng OK kế hoạch 3 bước (1a-sad, 1b-nfr, 1c-tc, 1d-fixid, 2-unittest, 3-autotest) trực tiếp trong chat"
+    source: chat
+
+steps:
+  - id: 01-sad
+    name: sad
+    owner: solution-architect
+    skill: minipower-architecture-sad
+    inputs:
+      - "docs/org-structure/*/fr.md, br.md"
+      - "docs/_shared/adr/2026-10-17_platform_orgstructure-module.md"
+      - "codegraph: OrgStructureManager, entity interfaces, templates, controller"
+    acceptance:
+      - "docs/org-structure/sad.md tồn tại, status Draft"
+      - "ERD cover 7 entity chính (Unit, LegalEntity, JobTitle, Position, UnitType, Member, LegalEntityProfile)"
+      - "API section liệt kê ≥ 25 endpoints"
+    gate: none
+    status: done
+
+  - id: 02-nfr
+    name: nfr
+    owner: solution-architect
+    skill: minipower-analyze-srs
+    inputs:
+      - "01-sad: sad.md Draft"
+      - "docs/org-structure/*/fr.md"
+    acceptance:
+      - "docs/org-structure/nfr.md tồn tại, status Draft"
+      - "≥ 10 NFR với ngưỡng đo được"
+    gate: none
+    status: done
+
+  - id: 03-tc
+    name: tc
+    owner: quality-control
+    skill: minipower-test-strategy
+    inputs:
+      - "docs/org-structure/*/ac.md (27 AC)"
+    acceptance:
+      - "6 file tc.md tồn tại (mỗi feature active 1 file)"
+      - "≥ 40 TC (OST-TC-NNN), mỗi AC ≥ 1 TC"
+    gate: none
+    status: done
+
+  - id: 04-fix-duplicate-id
+    name: fix-duplicate-id
+    owner: business-analyst
+    inputs:
+      - "docgraph_check: 5 duplicate ID"
+    acceptance:
+      - "0 heading bắt đầu bằng '## OST-FR-' trong ac.md"
+    gate: none
+    status: done
+
+  - id: 05-unit-test
+    name: unit-test
+    owner: backend-developer
+    inputs:
+      - "01-sad: component list"
+      - "docs/org-structure/*/ac.md"
+      - "UnitTest/OrgStructure/ hiện có (8 test)"
+    acceptance:
+      - "dotnet test 0 fail"
+      - "≥ 35 test methods (tăng từ 8)"
+      - "Cover FR-001 (duplicate code, inactive legal, inactive parent), FR-002 (rename path, duplicate code), FR-004 (activate inactive parent), LegalEntity CRUD, PathFilter"
+    gate: none
+    status: done
+
+  - id: 06-autotest
+    name: autotest
+    owner: quality-control
+    inputs:
+      - "05-unit-test: pass"
+      - "01-sad: API endpoints"
+    acceptance:
+      - "tsc --noEmit pass cho autotest/sample"
+      - "OrgStructureApiClient registered trong client-registry.ts + bootstrap.ts"
+      - "≥ 10 E2E test cases trong org-structure.spec.ts"
+    gate: none
+    status: done
+
+runs:
+  - step: 01-sad
+    role: solution-architect
+    at: 2026-12-02T17:00:00Z
+  - step: 02-nfr
+    role: solution-architect
+    at: 2026-12-02T17:20:00Z
+  - step: 03-tc
+    role: quality-control
+    at: 2026-12-02T17:25:00Z
+  - step: 04-fix-duplicate-id
+    role: business-analyst
+    at: 2026-12-02T17:40:00Z
+  - step: 05-unit-test
+    role: backend-developer
+    at: 2026-12-02T17:45:00Z
+  - step: 06-autotest
+    role: quality-control
+    at: 2026-12-02T18:10:00Z

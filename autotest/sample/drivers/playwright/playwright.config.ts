@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getReportDir } from '@jarvis/autotest';
+import { createRunId, getReportDir } from '@jarvis/autotest';
 
 const sampleRoot = path.resolve(__dirname, '../..');
 const envFile = path.join(sampleRoot, '.env');
@@ -20,8 +20,14 @@ if (fs.existsSync(envFile)) {
   }
 }
 
-const baseURL = process.env.WEB_URL ?? process.env.BASE_URL ?? 'http://127.0.0.1:5167';
-const runId = process.env.RUN_ID ?? `local-${Date.now()}`;
+// Không thay thế bằng COMMON_API_URL hay URL mặc định — thiếu là lỗi cấu hình, báo ngay.
+const baseURL = (process.env.COMMON_WEB_URL ?? '').trim();
+if (!baseURL) {
+  throw new Error('Thiếu biến môi trường bắt buộc: COMMON_WEB_URL (xem autotest/sample/.env.example).');
+}
+// Mã lần chạy luôn do autotest cấp theo timestamp (yyyyMMdd-HHmmss-xxxx) để báo cáo sắp xếp được; không nhận từ ngoài.
+const runId = createRunId();
+process.env.RUN_ID = runId;
 const reportDir = getReportDir(runId);
 
 export default defineConfig({
@@ -31,8 +37,9 @@ export default defineConfig({
   timeout: 60_000,
   globalSetup: path.join(sampleRoot, 'drivers/playwright/global-setup.ts'),
   outputDir: path.join(reportDir, 'test-results'),
+  // Console chỉ in dấu chấm (tiết kiệm log); chi tiết nằm ở html/json. Cần soi: thêm `--reporter=list` khi chạy.
   reporter: [
-    ['list'],
+    ['dot'],
     ['html', { outputFolder: path.join(reportDir, 'playwright-report'), open: 'never' }],
     ['json', { outputFile: path.join(reportDir, 'results.json') }],
   ],

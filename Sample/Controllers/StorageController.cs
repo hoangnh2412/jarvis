@@ -5,13 +5,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Sample.Entities;
 using Sample.Persistence;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/storage")]
 [ApiController]
-public class StorageController(ISampleTenantUnitOfWork uow) : ControllerBase
+public class StorageController(ISampleTenantUnitOfWork uow) : AppApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetAsync(CancellationToken cancellationToken)

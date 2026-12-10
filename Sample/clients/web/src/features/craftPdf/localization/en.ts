@@ -15,7 +15,6 @@ export const enMessages = {
   preview: 'Preview',
   generate: 'Generate PDF',
   generateSoon: 'PDF generation will wire to backend later.',
-  saveSoon: 'Saving will wire to backend later.',
   deleteConfirmTitle: 'Delete template?',
   deleteConfirmMessage: 'This template will be removed from the list.',
   cancel: 'Cancel',

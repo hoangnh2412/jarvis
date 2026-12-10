@@ -7,6 +7,7 @@ namespace Platform.Modules.ImportExport.Application.Schemas;
 
 public sealed class ImportExportSchemaService(
     IImportExportEntityRegistry registry,
+    IImportExportFieldSource fieldSource,
     ILogger<ImportExportSchemaService> logger)
     : IImportExportSchemaService
 {
@@ -19,9 +20,13 @@ public sealed class ImportExportSchemaService(
     public IReadOnlyList<ImportExportFieldSchema> GetFields(string key)
     {
         logger.LogDebug(EngineLogMessages.SchemaFieldsRequested, key);
-        if (!registry.TryGet(key, out var entity))
+        if (!registry.TryGet(key, out _))
             throw new ImportExportEntityNotFoundException(key);
 
-        return ReflectionFieldReader.Read(entity.RowType);
+        var fields = fieldSource.GetFields(key);
+        if (fields.Count == 0)
+            throw new ImportExportFieldsNotConfiguredException(key);
+
+        return fields;
     }
 }

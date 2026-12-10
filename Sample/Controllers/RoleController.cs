@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Mvc;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
@@ -7,7 +8,7 @@ namespace Sample.Controllers;
 [ApiVersion("2.0")]
 [ApiController]
 [Route("api/v{version:apiVersion}/roles")]
-public class RoleController : ControllerBase
+public class RoleController : AppApiControllerBase
 {
     [HttpGet]
     public IActionResult Get() => Ok(new

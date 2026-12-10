@@ -3,14 +3,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Modules.Notifications.Contracts;
 using System.Text.Json;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/notify-demo")]
-[Authorize]
-public class NotifyDemoController(INotificationAppService notifications) : ControllerBase
+public class NotifyDemoController(INotificationAppService notifications) : AppApiControllerBase
 {
     public sealed record NotificationDataDto(
     string? actionUrl,

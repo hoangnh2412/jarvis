@@ -14,6 +14,7 @@ import {
 } from '../services/platformUsers'
 import { SimpleTable, type SimpleColumn } from '../components/SimpleTable'
 import { btnPrimaryClass, btnSecondaryClass, fieldInputClass, labelClass } from '../components/fieldStyles'
+import { PLATFORM_API_PERMISSIONS } from '../routes'
 
 const emptyAdmin: PlatformUserAdminInput = {
   username: '',
@@ -22,15 +23,11 @@ const emptyAdmin: PlatformUserAdminInput = {
   displayName: '',
 }
 
-export type PlatformUsersPageProps = {
-  /** Mã quyền quản trị user nền tảng. Mặc định `Platform.Tenant.Manage`. */
-  managePermission?: string
-}
-
 /** Quản lý tài khoản quản trị trên Master (realm platform). */
-export function PlatformUsersPage({ managePermission = 'Platform.Tenant.Manage' }: PlatformUsersPageProps) {
+export function PlatformUsersPage() {
   const queryClient = useQueryClient()
-  const canManage = useHasPermission(managePermission)
+  const canCreate = useHasPermission(PLATFORM_API_PERMISSIONS.user.create)
+  const canUpdate = useHasPermission(PLATFORM_API_PERMISSIONS.user.update)
   const [search, setSearch] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [editUser, setEditUser] = useState<PlatformUser | null>(null)
@@ -115,16 +112,16 @@ export function PlatformUsersPage({ managePermission = 'Platform.Tenant.Manage' 
   ], [])
 
   const actionsFor = useCallback((user: PlatformUser): RowActionItem[] => {
-    if (!canManage) return []
+    if (!canUpdate) return []
     return [
       { id: 'edit', label: 'Chỉnh sửa', icon: Pencil, onClick: () => openEdit(user) },
       user.isLocked
         ? { id: 'unlock', label: 'Mở khóa', icon: Unlock, onClick: () => lockMutation.mutate({ user, isLocked: false }) }
         : { id: 'lock', label: 'Khóa tài khoản', icon: Lock, danger: true, separatorBefore: true, onClick: () => lockMutation.mutate({ user, isLocked: true }) },
     ]
-  }, [canManage, lockMutation, openEdit])
+  }, [canUpdate, lockMutation, openEdit])
 
-  const canCreate = admin.username.trim().length >= 3 && /.+@.+\..+/.test(admin.email.trim()) && (admin.password?.length ?? 0) >= 8
+  const canSubmitCreate = admin.username.trim().length >= 3 && /.+@.+\..+/.test(admin.email.trim()) && (admin.password?.length ?? 0) >= 8
 
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 overflow-hidden p-4 text-sm text-slate-800 sm:p-6">
@@ -140,7 +137,7 @@ export function PlatformUsersPage({ managePermission = 'Platform.Tenant.Manage' 
             <button type="button" onClick={() => void refresh()} className={btnSecondaryClass}>
               <RefreshCw className="size-4" aria-hidden /> Tải lại
             </button>
-            {canManage ? (
+            {canCreate ? (
               <button type="button" onClick={() => setCreateOpen(true)} className={btnPrimaryClass}>
                 <Plus className="size-4" aria-hidden /> Thêm tài khoản
               </button>
@@ -165,7 +162,7 @@ export function PlatformUsersPage({ managePermission = 'Platform.Tenant.Manage' 
         footer={(
           <>
             <button type="button" className={btnSecondaryClass} onClick={() => setCreateOpen(false)}>Hủy</button>
-            <button type="button" className={btnPrimaryClass} disabled={!canCreate || createMutation.isPending} onClick={() => createMutation.mutate()}>
+            <button type="button" className={btnPrimaryClass} disabled={!canSubmitCreate || createMutation.isPending} onClick={() => createMutation.mutate()}>
               Tạo tài khoản
             </button>
           </>

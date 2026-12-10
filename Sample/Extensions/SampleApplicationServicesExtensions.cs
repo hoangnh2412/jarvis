@@ -9,9 +9,12 @@ public static class SampleApplicationServicesExtensions
         builder.AddSampleSettings();
         builder.AddSampleTenants();
         builder.AddSampleOrgs();
+        builder.AddSampleBusinessProfile();
         builder.Services.AddScoped<ImportExportSettingReader>();
         builder.Services.AddScoped<IStudentService, StudentService>();
         builder.AddSampleFiles();
+        builder.AddSampleCatalog();
+        builder.AddSampleNumbering();
 
         return builder;
     }

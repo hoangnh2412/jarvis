@@ -11,8 +11,8 @@ namespace Platform.Modules.IdentityAdmin.Services;
 
 public sealed class PlatformUserAdminService(
     IPlatformIdentityStore store,
-    UserManager<User> userManager,
-    RoleManager<Role> roleManager) : IPlatformUserAdminService
+    PlatformIdentityManagers platformIdentity,
+    IPermissionCatalogProvider permissionCatalog) : IPlatformUserAdminService
 {
     public async Task<IReadOnlyList<PlatformUserListItem>> ListAsync(
         string? search,
@@ -79,7 +79,7 @@ public sealed class PlatformUserAdminService(
         }).ToList();
     }
 
-    public async Task<PlatformUserListItem?> GetByIdAsync(
+    public async Task<PlatformUserListItem> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
@@ -90,11 +90,11 @@ public sealed class PlatformUserAdminService(
                 cancellationToken)
             .ConfigureAwait(false);
         if (user is null)
-            return null;
+            throw new NotFoundException(IdentityAdminErrorCode.PlatformUserNotFound);
 
-        var roles = await userManager.GetRolesAsync(user).ConfigureAwait(false);
-        var locked = await userManager.IsLockedOutAsync(user).ConfigureAwait(false);
-        var displayClaims = await userManager.GetClaimsAsync(user).ConfigureAwait(false);
+        var roles = await platformIdentity.Users.GetRolesAsync(user).ConfigureAwait(false);
+        var locked = await platformIdentity.Users.IsLockedOutAsync(user).ConfigureAwait(false);
+        var displayClaims = await platformIdentity.Users.GetClaimsAsync(user).ConfigureAwait(false);
         var displayName = displayClaims.FirstOrDefault(claim =>
             string.Equals(claim.Type, IdentityInstallService.DisplayNameClaimType, StringComparison.Ordinal))?.Value;
 
@@ -131,7 +131,7 @@ public sealed class PlatformUserAdminService(
             OrgId = null,
         };
 
-        var created = await userManager.CreateAsync(user, password).ConfigureAwait(false);
+        var created = await platformIdentity.Users.CreateAsync(user, password).ConfigureAwait(false);
         if (!created.Succeeded)
         {
             throw new InvalidOperationException(
@@ -143,12 +143,12 @@ public sealed class PlatformUserAdminService(
         {
             foreach (var roleId in request.RoleIds.Where(id => id != Guid.Empty).Distinct())
             {
-                var targetRole = await roleManager.FindByIdAsync(roleId.ToString()).ConfigureAwait(false)
+                var targetRole = await platformIdentity.Roles.FindByIdAsync(roleId.ToString()).ConfigureAwait(false)
                     ?? throw new InvalidOperationException($"Không tìm thấy role '{roleId}'.");
-                var assigned = await userManager.AddToRoleAsync(user, targetRole.Name!).ConfigureAwait(false);
+                var assigned = await platformIdentity.Users.AddToRoleAsync(user, targetRole.Name!).ConfigureAwait(false);
                 if (!assigned.Succeeded)
                 {
-                    await userManager.DeleteAsync(user).ConfigureAwait(false);
+                    await platformIdentity.Users.DeleteAsync(user).ConfigureAwait(false);
                     throw new InvalidOperationException(
                         string.Join("; ", assigned.Errors.Select(error => error.Description)));
                 }
@@ -158,13 +158,13 @@ public sealed class PlatformUserAdminService(
         }
         else
         {
-            var adminRole = await roleManager.FindByNameAsync(SystemAuthorizationAligner.AdminRole).ConfigureAwait(false)
+            var adminRole = await platformIdentity.Roles.FindByNameAsync(SystemAuthorizationAligner.AdminRole).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("Thiếu role ADMIN.");
 
-            var roleAssigned = await userManager.AddToRoleAsync(user, adminRole.Name!).ConfigureAwait(false);
+            var roleAssigned = await platformIdentity.Users.AddToRoleAsync(user, adminRole.Name!).ConfigureAwait(false);
             if (!roleAssigned.Succeeded)
             {
-                await userManager.DeleteAsync(user).ConfigureAwait(false);
+                await platformIdentity.Users.DeleteAsync(user).ConfigureAwait(false);
                 throw new InvalidOperationException(
                     string.Join("; ", roleAssigned.Errors.Select(error => error.Description)));
             }
@@ -172,16 +172,13 @@ public sealed class PlatformUserAdminService(
             assignedRoleNames.Add(adminRole.Name!);
         }
 
-        await userManager.AddClaimAsync(user, new Claim(PermissionCatalog.ClaimType, PlatformPermissions.TenantView))
-            .ConfigureAwait(false);
-        await userManager.AddClaimAsync(user, new Claim(PermissionCatalog.ClaimType, PlatformPermissions.TenantManage))
-            .ConfigureAwait(false);
-        await userManager.AddClaimAsync(user, new Claim(PermissionCatalog.ClaimType, PlatformPermissions.ShellAccess))
+        var platformCodes = PlatformPermissionClaimExtensions.GetPlatformPermissionCodes(permissionCatalog);
+        await platformIdentity.Users.EnsurePlatformPermissionClaimsAsync(user, platformCodes, cancellationToken)
             .ConfigureAwait(false);
 
         if (displayName is not null)
         {
-            await userManager.AddClaimAsync(user, new Claim(IdentityInstallService.DisplayNameClaimType, displayName))
+            await platformIdentity.Users.AddClaimAsync(user, new Claim(IdentityInstallService.DisplayNameClaimType, displayName))
                 .ConfigureAwait(false);
         }
 
@@ -218,8 +215,8 @@ public sealed class PlatformUserAdminService(
 
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            var token = await userManager.GeneratePasswordResetTokenAsync(user).ConfigureAwait(false);
-            var reset = await userManager.ResetPasswordAsync(user, token, request.Password).ConfigureAwait(false);
+            var token = await platformIdentity.Users.GeneratePasswordResetTokenAsync(user).ConfigureAwait(false);
+            var reset = await platformIdentity.Users.ResetPasswordAsync(user, token, request.Password).ConfigureAwait(false);
             if (!reset.Succeeded)
             {
                 throw new InvalidOperationException(
@@ -230,47 +227,47 @@ public sealed class PlatformUserAdminService(
         if (request.IsLocked is not null)
         {
             if (request.IsLocked.Value)
-                await userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue).ConfigureAwait(false);
+                await platformIdentity.Users.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue).ConfigureAwait(false);
             else
-                await userManager.SetLockoutEndDateAsync(user, null).ConfigureAwait(false);
+                await platformIdentity.Users.SetLockoutEndDateAsync(user, null).ConfigureAwait(false);
         }
 
-        await userManager.UpdateAsync(user).ConfigureAwait(false);
+        await platformIdentity.Users.UpdateAsync(user).ConfigureAwait(false);
 
         if (request.RoleIds is not null)
         {
-            var currentRoles = await userManager.GetRolesAsync(user).ConfigureAwait(false);
+            var currentRoles = await platformIdentity.Users.GetRolesAsync(user).ConfigureAwait(false);
             if (currentRoles.Count > 0)
-                await userManager.RemoveFromRolesAsync(user, currentRoles).ConfigureAwait(false);
+                await platformIdentity.Users.RemoveFromRolesAsync(user, currentRoles).ConfigureAwait(false);
 
             foreach (var roleId in request.RoleIds.Where(roleId => roleId != Guid.Empty).Distinct())
             {
-                var targetRole = await roleManager.FindByIdAsync(roleId.ToString()).ConfigureAwait(false)
+                var targetRole = await platformIdentity.Roles.FindByIdAsync(roleId.ToString()).ConfigureAwait(false)
                     ?? throw new InvalidOperationException($"Không tìm thấy role '{roleId}'.");
-                await userManager.AddToRoleAsync(user, targetRole.Name!).ConfigureAwait(false);
+                await platformIdentity.Users.AddToRoleAsync(user, targetRole.Name!).ConfigureAwait(false);
             }
         }
 
         if (request.DisplayName is not null)
         {
-            var claims = await userManager.GetClaimsAsync(user).ConfigureAwait(false);
+            var claims = await platformIdentity.Users.GetClaimsAsync(user).ConfigureAwait(false);
             var existing = claims.FirstOrDefault(claim =>
                 string.Equals(claim.Type, IdentityInstallService.DisplayNameClaimType, StringComparison.Ordinal));
             if (existing is not null)
-                await userManager.RemoveClaimAsync(user, existing).ConfigureAwait(false);
+                await platformIdentity.Users.RemoveClaimAsync(user, existing).ConfigureAwait(false);
 
             if (!string.IsNullOrWhiteSpace(request.DisplayName))
             {
-                await userManager.AddClaimAsync(
+                await platformIdentity.Users.AddClaimAsync(
                         user,
                         new Claim(IdentityInstallService.DisplayNameClaimType, request.DisplayName.Trim()))
                     .ConfigureAwait(false);
             }
         }
 
-        var roles = await userManager.GetRolesAsync(user).ConfigureAwait(false);
-        var locked = await userManager.IsLockedOutAsync(user).ConfigureAwait(false);
-        var displayClaims = await userManager.GetClaimsAsync(user).ConfigureAwait(false);
+        var roles = await platformIdentity.Users.GetRolesAsync(user).ConfigureAwait(false);
+        var locked = await platformIdentity.Users.IsLockedOutAsync(user).ConfigureAwait(false);
+        var displayClaims = await platformIdentity.Users.GetClaimsAsync(user).ConfigureAwait(false);
         var displayName = displayClaims.FirstOrDefault(claim =>
             string.Equals(claim.Type, IdentityInstallService.DisplayNameClaimType, StringComparison.Ordinal))?.Value;
 
@@ -297,15 +294,15 @@ public sealed class PlatformUserAdminService(
             ?? throw new NotFoundException(IdentityAdminErrorCode.PlatformUserNotFound);
 
         if (isLocked)
-            await userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue).ConfigureAwait(false);
+            await platformIdentity.Users.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue).ConfigureAwait(false);
         else
-            await userManager.SetLockoutEndDateAsync(user, null).ConfigureAwait(false);
+            await platformIdentity.Users.SetLockoutEndDateAsync(user, null).ConfigureAwait(false);
 
-        await userManager.UpdateAsync(user).ConfigureAwait(false);
+        await platformIdentity.Users.UpdateAsync(user).ConfigureAwait(false);
 
-        var roles = await userManager.GetRolesAsync(user).ConfigureAwait(false);
-        var locked = await userManager.IsLockedOutAsync(user).ConfigureAwait(false);
-        var displayClaims = await userManager.GetClaimsAsync(user).ConfigureAwait(false);
+        var roles = await platformIdentity.Users.GetRolesAsync(user).ConfigureAwait(false);
+        var locked = await platformIdentity.Users.IsLockedOutAsync(user).ConfigureAwait(false);
+        var displayClaims = await platformIdentity.Users.GetClaimsAsync(user).ConfigureAwait(false);
         var displayName = displayClaims.FirstOrDefault(claim =>
             string.Equals(claim.Type, IdentityInstallService.DisplayNameClaimType, StringComparison.Ordinal))?.Value;
 
@@ -328,7 +325,7 @@ public sealed class PlatformUserAdminService(
             .ConfigureAwait(false)
             ?? throw new NotFoundException(IdentityAdminErrorCode.PlatformUserNotFound);
 
-        var deleted = await userManager.DeleteAsync(user).ConfigureAwait(false);
+        var deleted = await platformIdentity.Users.DeleteAsync(user).ConfigureAwait(false);
         if (!deleted.Succeeded)
         {
             throw new BusinessException(

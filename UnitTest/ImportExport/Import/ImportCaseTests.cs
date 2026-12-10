@@ -95,8 +95,8 @@ public class ImportCaseTests
                 ImportWorkFactory.Create(file, ImportWorkFactory.Template(sheetName: "CustomerABC")),
                 CancellationToken.None));
 
-        Assert.Contains("CustomerABC", ex.Message);
-        Assert.Contains("was not found", ex.Message);
+        Assert.Contains("CustomerABC", ex.SystemMessage);
+        Assert.Contains("was not found", ex.SystemMessage);
     }
 
     /// <summary>
@@ -113,7 +113,7 @@ public class ImportCaseTests
                 ImportWorkFactory.Create(file, ImportWorkFactory.Template(headerRow: 2, startRow: 3)),
                 CancellationToken.None));
 
-        Assert.Contains("not found", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("not found", ex.SystemMessage, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -163,7 +163,7 @@ public class ImportCaseTests
                 ImportWorkFactory.Create(file, template),
                 CancellationToken.None));
 
-        Assert.Equal(EngineMessages.ColumnNotFound("CustomerCodeXXX"), ex.Message);
+        Assert.Equal(EngineMessages.ColumnNotFound("CustomerCodeXXX"), ex.SystemMessage);
     }
 
     /// <summary>

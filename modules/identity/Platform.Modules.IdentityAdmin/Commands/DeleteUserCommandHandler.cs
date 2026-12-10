@@ -7,6 +7,10 @@ using Platform.DDD.Application.Contracts.Commands;
 using Platform.DDD.Domain.Services;
 using Platform.Authorization.Abstractions;
 
+/// <summary>
+/// F13: soft-delete user (BR-027). Lock account permanently instead of deleting the row.
+/// Sets LockoutEnabled = true, LockoutEnd = MaxValue, new SecurityStamp to invalidate sessions.
+/// </summary>
 public sealed class DeleteUserCommandHandler : IAsyncCommandHandler<DeleteUserCommand>
 {
     private readonly UserManager<User> _userManager;
@@ -42,8 +46,18 @@ public sealed class DeleteUserCommandHandler : IAsyncCommandHandler<DeleteUserCo
         if (!await _roleGovernanceValidator.IsWithinActorScopeAsync(actor.UserId.Value, user.TenantId, user.OrgId, cancellationToken))
             throw new UnauthorizedAccessException("You cannot manage a user outside your tenant or organization");
 
-        var result = await _userManager.DeleteAsync(user);
-        if (!result.Succeeded)
-            throw new InvalidOperationException($"Failed to delete user: {string.Join("; ", result.Errors.Select(e => e.Description))}");
+        // F13 / BR-027: soft-delete via permanent lockout, not row deletion.
+        var lockResult = await _userManager.SetLockoutEnabledAsync(user, true);
+        if (!lockResult.Succeeded)
+            throw new InvalidOperationException($"Failed to enable lockout: {string.Join("; ", lockResult.Errors.Select(e => e.Description))}");
+
+        var lockEndResult = await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.MaxValue);
+        if (!lockEndResult.Succeeded)
+            throw new InvalidOperationException($"Failed to lock user: {string.Join("; ", lockEndResult.Errors.Select(e => e.Description))}");
+
+        // Rotate SecurityStamp to invalidate all existing tokens/sessions.
+        var stampResult = await _userManager.UpdateSecurityStampAsync(user);
+        if (!stampResult.Succeeded)
+            throw new InvalidOperationException($"Failed to update security stamp: {string.Join("; ", stampResult.Errors.Select(e => e.Description))}");
     }
 }

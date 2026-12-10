@@ -1,0 +1,60 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    // Monorepo, resolve từ source — khớp Sample/clients/web/tsconfig.app.json. npm không hoist
+    // dependency của package `file:` (react-hook-form, zod, PrimeReact…) lên node_modules của app,
+    // nên map thẳng bare specifier về node_modules của kit (frameworks/frontend) để tsc tìm thấy.
+    "paths": {
+      "@platform/core": ["../../../frameworks/frontend/src/index.ts"],
+      "@platform/core/*": ["../../../frameworks/frontend/src/*"],
+      "@platform/businessprofile": ["../../../modules/businessprofile/frontend/src/index.ts"],
+      "@platform/businessprofile/*": ["../../../modules/businessprofile/frontend/src/*"],
+      "@platform/orgs": ["../../../modules/orgs/frontend/src/index.ts"],
+      "@platform/orgs/*": ["../../../modules/orgs/frontend/src/*"],
+      "@platform/orgstructure": ["../../../modules/orgstructure/frontend/src/index.ts"],
+      "@platform/orgstructure/*": ["../../../modules/orgstructure/frontend/src/*"],
+      "@platform/setting": ["../../../modules/settings/frontend/src/index.ts"],
+      "@platform/setting/*": ["../../../modules/settings/frontend/src/*"],
+      "zod": ["../../../frameworks/frontend/node_modules/zod"],
+      "react-hook-form": ["../../../frameworks/frontend/node_modules/react-hook-form"],
+      "@hookform/resolvers": ["../../../frameworks/frontend/node_modules/@hookform/resolvers"],
+      "@hookform/resolvers/*": ["../../../frameworks/frontend/node_modules/@hookform/resolvers/*"],
+      "axios": ["../../../frameworks/frontend/node_modules/axios"],
+      "lucide-react": ["../../../frameworks/frontend/node_modules/lucide-react"],
+      "primereact": ["../../../frameworks/frontend/node_modules/primereact"],
+      "primereact/*": ["../../../frameworks/frontend/node_modules/primereact/*"],
+      "@primereact/core": ["../../../frameworks/frontend/node_modules/@primereact/core"],
+      "@primereact/core/*": ["../../../frameworks/frontend/node_modules/@primereact/core/*"],
+      "@primereact/types": ["../../../frameworks/frontend/node_modules/@primereact/types"],
+      "@primereact/types/*": ["../../../frameworks/frontend/node_modules/@primereact/types/*"],
+      "@primeuix/themes": ["../../../frameworks/frontend/node_modules/@primeuix/themes"],
+      "@primeuix/themes/*": ["../../../frameworks/frontend/node_modules/@primeuix/themes/*"],
+      "@primeuix/styled": ["../../../frameworks/frontend/node_modules/@primeuix/styled"],
+      "react-router-dom": ["../../../frameworks/frontend/node_modules/react-router-dom"],
+      "react-toastify": ["../../../frameworks/frontend/node_modules/react-toastify"],
+      "react": ["../../../frameworks/frontend/node_modules/@types/react/index.d.ts"],
+      "react/*": ["../../../frameworks/frontend/node_modules/@types/react/*"],
+      "@tanstack/react-query": ["./node_modules/@tanstack/react-query"]
+    }
+  },
+  "include": [
+    "src",
+    "../../../modules/businessprofile/frontend/src",
+    "../../../modules/orgs/frontend/src",
+    "../../../modules/orgstructure/frontend/src",
+    "../../../modules/settings/frontend/src",
+    "../../../frameworks/frontend/src"
+  ]
+}

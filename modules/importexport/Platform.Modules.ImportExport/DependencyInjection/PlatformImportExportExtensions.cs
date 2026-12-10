@@ -17,12 +17,14 @@ namespace Platform.Modules.ImportExport.DependencyInjection;
 /// <code>
 /// builder.AddCoreImport()
 ///     .ConfigureEntities(o =&gt; o.Add&lt;StudentImportRow&gt;("Student", "Học sinh"))
+///     .ConfigureFieldCatalog(o =&gt; o.AddFields("Student", ...)) // Sample/test; ErpCore dùng EF model
 ///     .UseMiniExcel()
 ///     .UseEntityFramework&lt;ITenantUnitOfWork, CurrentTenantInfo&gt;()
 ///     .UseHttpApi();
 /// builder.AddCoreExport();
 /// </code>
 /// Hoặc đăng ký cả hai: <c>builder.AddCoreImportExport()</c>.
+/// Field schema: <see cref="IImportExportFieldSource"/> (DB hoặc catalog options) — không reflection.
 /// </remarks>
 public static class PlatformImportExportExtensions
 {
@@ -88,6 +90,14 @@ public static class PlatformImportExportExtensions
         return services;
     }
 
+    public static IServiceCollection ConfigureImportExportFieldCatalog(
+        this IServiceCollection services,
+        Action<ImportExportFieldCatalogOptions> configure)
+    {
+        services.Configure(configure);
+        return services;
+    }
+
     private static void RegisterShared(IServiceCollection services, IConfiguration? configuration = null)
     {
         var excelEngineOptions = services.AddOptions<ExcelEngineOptions>();
@@ -95,7 +105,9 @@ public static class PlatformImportExportExtensions
             excelEngineOptions.Bind(configuration.GetSection(ExcelEngineOptions.SectionName));
 
         services.AddOptions<ImportExportEntityRegistryOptions>();
+        services.AddOptions<ImportExportFieldCatalogOptions>();
         services.TryAddSingleton<IImportExportEntityRegistry, ImportExportEntityRegistry>();
+        services.TryAddScoped<IImportExportFieldSource, OptionsImportExportFieldSource>();
         services.TryAddScoped<IImportExportSchemaService, ImportExportSchemaService>();
         services.TryAddScoped<IExecutionExecutor, SyncExecutionExecutor>();
     }

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FeatureDialog, Tag, notify, type RowActionItem } from '@platform/core'
+import { FeatureDialog, Tag, getErrorMessage, notify, type RowActionItem } from '@platform/core'
 import { Briefcase, Pencil, Plus, UserMinus, UserPlus } from 'lucide-react'
 import { SimpleTable, type SimpleColumn } from '../components/SimpleTable'
 import { btnAuxClass, btnPrimaryClass, btnSecondaryClass, fieldInputClass } from '../components/fieldStyles'
@@ -402,7 +402,7 @@ export function UnitMembersManagerDialog({
         )}
       >
         {membersQuery.isError ? (
-          <p className="text-sm text-red-600">Không tải được danh sách thành viên.</p>
+          <p className="text-sm text-red-600">{getErrorMessage(membersQuery.error, 'Không tải được danh sách thành viên.')}</p>
         ) : (
           <SimpleTable
             items={members}
@@ -503,7 +503,7 @@ export function UnitMembersManagerDialog({
                 {usersQuery.isLoading ? (
                   <p className="text-sm text-slate-500">Đang tải danh sách người dùng…</p>
                 ) : usersQuery.isError ? (
-                  <p className="text-sm text-red-600">Không tải được danh sách người dùng.</p>
+                  <p className="text-sm text-red-600">{getErrorMessage(usersQuery.error, 'Không tải được danh sách người dùng.')}</p>
                 ) : filteredUserOptions.length === 0 ? (
                   <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-6 text-center text-sm text-slate-500">
                     {userOptions.length === 0

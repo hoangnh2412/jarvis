@@ -44,7 +44,7 @@ export default function ConfirmDialog({
         <Dialog.Positioner className="fixed inset-0 z-[110] flex items-center justify-center p-4">
           <Dialog.Popup className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-0 shadow-xl">
             <Dialog.Header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-              <Dialog.Title className="text-lg font-semibold text-slate-900">
+              <Dialog.Title className="min-w-0 break-words text-lg font-semibold text-slate-900">
                 {title}
               </Dialog.Title>
               <Dialog.Close
@@ -56,11 +56,11 @@ export default function ConfirmDialog({
               </Dialog.Close>
             </Dialog.Header>
             <Dialog.Content className="px-5 py-4">
-              <div className="flex items-center gap-3">
+              <div className="flex items-start gap-3">
                 <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${iconWrapperClass}`}>
                   <Icon className="h-5 w-5" />
                 </div>
-                <p className="m-0 leading-relaxed text-slate-600">
+                <p className="m-0 min-w-0 break-words leading-relaxed text-slate-600">
                   {description}
                 </p>
               </div>

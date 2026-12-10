@@ -44,7 +44,7 @@ const config = loadConfiguration();
 assertConfigurationReady(config);
 ```
 
-Biến môi trường (ưu tiên trái → phải): `AUTOTEST_BASE_URL`, `BASE_URL`, `WEB_URL`.  
+Biến môi trường duy nhất: `AUTOTEST_BASE_URL` (không có biến thay thế; thiếu thì `assertConfigurationReady` báo lỗi).  
 Report root: `AUTOTEST_REPORTS_ROOT`, `REPORTS_ROOT` (mặc định `./reports`).
 
 ## Auth

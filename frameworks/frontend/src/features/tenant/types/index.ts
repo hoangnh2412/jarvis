@@ -1,55 +1,37 @@
-/** Trạng thái tenant — khớp ADR TenantStatus */
-export const TenantStatus = {
-  Inactive: 0,
-  Active: 1,
+/**
+ * Mức khoá catalog — khớp `CatalogLockLevel` backend (chuỗi camelCase trên dây).
+ * ADR 2026-11-19 realm-scope-lock D4: thay `status` / `isActive`.
+ */
+export const TENANT_LOCK_LEVEL = {
+  /** Không khoá — dùng bình thường */
+  none: 'none',
+  /** Khoá ghi — đăng nhập được, chỉ đọc */
+  write: 'write',
+  /** Khoá đọc-ghi — không đăng nhập được */
+  readWrite: 'readWrite',
 } as const
 
-export type TenantStatusValue = (typeof TenantStatus)[keyof typeof TenantStatus]
+export type TenantLockLevelValue =
+  (typeof TENANT_LOCK_LEVEL)[keyof typeof TENANT_LOCK_LEVEL]
 
-export const TENANT_STATUS_LABEL: Record<TenantStatusValue, string> = {
-  [TenantStatus.Inactive]: 'Ngừng hoạt động',
-  [TenantStatus.Active]: 'Đang hoạt động',
+export const TENANT_LOCK_LEVEL_LABEL: Record<TenantLockLevelValue, string> = {
+  [TENANT_LOCK_LEVEL.none]: 'Không khoá',
+  [TENANT_LOCK_LEVEL.write]: 'Chỉ đọc',
+  [TENANT_LOCK_LEVEL.readWrite]: 'Không cho đăng nhập',
 }
 
-export const TENANT_STATUS_OPTIONS = [
+export const TENANT_LOCK_LEVEL_OPTIONS = [
   {
-    value: TenantStatus.Active,
-    label: TENANT_STATUS_LABEL[TenantStatus.Active],
+    value: TENANT_LOCK_LEVEL.none,
+    label: TENANT_LOCK_LEVEL_LABEL[TENANT_LOCK_LEVEL.none],
   },
   {
-    value: TenantStatus.Inactive,
-    label: TENANT_STATUS_LABEL[TenantStatus.Inactive],
-  },
-] as const
-
-/** Nhà cung cấp DB — khớp ADR DbProviderType */
-export const DbProviderType = {
-  Postgres: 0,
-  SqlServer: 1,
-  MySql: 2,
-} as const
-
-export type DbProviderTypeValue =
-  (typeof DbProviderType)[keyof typeof DbProviderType]
-
-export const DB_PROVIDER_LABEL: Record<DbProviderTypeValue, string> = {
-  [DbProviderType.Postgres]: 'PostgreSQL',
-  [DbProviderType.SqlServer]: 'SQL Server',
-  [DbProviderType.MySql]: 'MySQL',
-}
-
-export const DB_PROVIDER_OPTIONS = [
-  {
-    value: DbProviderType.Postgres,
-    label: DB_PROVIDER_LABEL[DbProviderType.Postgres],
+    value: TENANT_LOCK_LEVEL.write,
+    label: TENANT_LOCK_LEVEL_LABEL[TENANT_LOCK_LEVEL.write],
   },
   {
-    value: DbProviderType.SqlServer,
-    label: DB_PROVIDER_LABEL[DbProviderType.SqlServer],
-  },
-  {
-    value: DbProviderType.MySql,
-    label: DB_PROVIDER_LABEL[DbProviderType.MySql],
+    value: TENANT_LOCK_LEVEL.readWrite,
+    label: TENANT_LOCK_LEVEL_LABEL[TENANT_LOCK_LEVEL.readWrite],
   },
 ] as const
 
@@ -68,75 +50,52 @@ export type Tenant = AuditedFields & {
   id: string
   code: string
   name: string
-  status: TenantStatusValue
+  /** Mức khoá của riêng tenant */
+  lockLevel: TenantLockLevelValue
+  /** Mức khoá thật (chỉ đọc) = mức cao nhất trên chuỗi tenant gốc … tenant */
+  effectiveLockLevel: TenantLockLevelValue
   parentId?: string | null
 }
 
-export type TenantConnection = AuditedFields & {
-  id: string
-  tenantId: string
-  providerType: DbProviderTypeValue
-  connectionString: string
-  partitionFrom?: string | null
-  partitionTo?: string | null
-  isDefault: boolean
+/** Tài khoản quản trị bootstrap — body `initialAdmin` của `POST /platform/tenants`. */
+export type TenantInitialAdminPayload = {
+  username: string
+  email: string
+  password: string
+  displayName?: string | null
 }
 
-export type TenantDomain = AuditedFields & {
-  id: string
-  tenantId: string
-  domain: string
-  isPrimary: boolean
-}
-
-/** Payload tạo / cập nhật Tenant */
+/** Payload tạo tenant. Sửa dùng `UpdateTenantPayload` — không gửi admin. */
 export type CreateTenantPayload = {
   code: string
   name: string
-  status?: TenantStatusValue
   parentId?: string | null
+  initialAdmin: TenantInitialAdminPayload
 }
 
+/** Body `PUT /platform/tenants/{id}` — không đổi tenant cha (đổi cha là `PUT …/{id}/parent` riêng). */
 export type UpdateTenantPayload = {
   code: string
   name: string
-  parentId?: string | null
 }
 
-export type SetTenantStatusPayload = {
-  status: TenantStatusValue
+/** Body `PATCH /platform/tenants/{id}/lock` */
+export type SetTenantLockPayload = {
+  level: TenantLockLevelValue
 }
-
-/** Payload TenantConnection */
-export type CreateTenantConnectionPayload = {
-  providerType: DbProviderTypeValue
-  connectionString: string
-  partitionFrom?: string | null
-  partitionTo?: string | null
-  isDefault?: boolean
-}
-
-export type UpdateTenantConnectionPayload = CreateTenantConnectionPayload
-
-/** Payload TenantDomain */
-export type CreateTenantDomainPayload = {
-  domain: string
-  isPrimary?: boolean
-}
-
-export type UpdateTenantDomainPayload = CreateTenantDomainPayload
 
 /** Query danh sách tenant — khớp Platform PagedListRequest */
 export type GetTenantListParams = {
   search?: string
-  status?: TenantStatusValue
+  /** Lọc theo mức khoá riêng — query `?lockLevel=` */
+  lockLevel?: TenantLockLevelValue
   parentId?: string | null
   page?: number
   /** Page size — query `?size=` */
   size?: number
   /**
    * JSON nested-array string for FilterParser, e.g.
-   * `"[[\"FullName\",\"contains\",\"a\"],\"and\",[\"IsActive\",\"=\",\"true\"]]"`
+   * `"[[\"FullName\",\"contains\",\"a\"],\"and\",[\"Code\",\"=\",\"acme\"]]"`
    */
   filter?: string
   /** e.g. `"UpdatedAt:desc"` */

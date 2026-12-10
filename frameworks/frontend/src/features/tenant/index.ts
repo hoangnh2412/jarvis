@@ -3,6 +3,7 @@ export { TenantListPage } from './pages/TenantList'
 export type {
   TenantListPageProps,
   TenantListPageContentContext,
+  TenantPendingLock,
 } from './pages/TenantList'
 
 export { TenantFormPage } from './pages/TenantForm'
@@ -17,42 +18,18 @@ export type {
   TenantDetailPageContentContext,
 } from './pages/TenantDetail'
 
-export { TenantConnectionsPage } from './pages/TenantConnections'
-export type {
-  TenantConnectionsPageProps,
-  TenantConnectionsPageContentContext,
-} from './pages/TenantConnections'
-
-export { TenantDomainsPage } from './pages/TenantDomains'
-export type {
-  TenantDomainsPageProps,
-  TenantDomainsPageContentContext,
-} from './pages/TenantDomains'
-
 // Components
 export { TenantPageShell } from './components/TenantPageShell'
 export type { TenantPageShellProps } from './components/TenantPageShell'
 
 export { TenantForm } from './components/TenantForm'
-export type { TenantFormProps } from './components/TenantForm'
+export type { TenantFormProps, TenantParentOption } from './components/TenantForm'
 
 export { TenantTable } from './components/TenantTable'
 export type { TenantTableProps } from './components/TenantTable'
 
-export { TenantStatusBadge } from './components/TenantStatusBadge'
-export type { TenantStatusBadgeProps } from './components/TenantStatusBadge'
-
-export { ConnectionForm } from './components/ConnectionForm'
-export type { ConnectionFormProps } from './components/ConnectionForm'
-
-export { ConnectionTable } from './components/ConnectionTable'
-export type { ConnectionTableProps } from './components/ConnectionTable'
-
-export { DomainForm } from './components/DomainForm'
-export type { DomainFormProps } from './components/DomainForm'
-
-export { DomainTable } from './components/DomainTable'
-export type { DomainTableProps } from './components/DomainTable'
+export { TenantLockBadge } from './components/TenantLockBadge'
+export type { TenantLockBadgeProps } from './components/TenantLockBadge'
 
 export { FieldSelect } from './components/FieldSelect'
 export type {
@@ -62,27 +39,18 @@ export type {
 
 // Types
 export {
-  TenantStatus,
-  TENANT_STATUS_LABEL,
-  TENANT_STATUS_OPTIONS,
-  DbProviderType,
-  DB_PROVIDER_LABEL,
-  DB_PROVIDER_OPTIONS,
+  TENANT_LOCK_LEVEL,
+  TENANT_LOCK_LEVEL_LABEL,
+  TENANT_LOCK_LEVEL_OPTIONS,
 } from './types'
 export type {
-  TenantStatusValue,
-  DbProviderTypeValue,
+  TenantLockLevelValue,
   AuditedFields,
   Tenant,
-  TenantConnection,
-  TenantDomain,
   CreateTenantPayload,
+  TenantInitialAdminPayload,
   UpdateTenantPayload,
-  SetTenantStatusPayload,
-  CreateTenantConnectionPayload,
-  UpdateTenantConnectionPayload,
-  CreateTenantDomainPayload,
-  UpdateTenantDomainPayload,
+  SetTenantLockPayload,
   GetTenantListParams,
   TenantListResult,
   TenantSubmitHandler,
@@ -97,44 +65,20 @@ export {
   callGetTenant,
   callCreateTenant,
   callUpdateTenant,
-  callDeleteTenant,
-  callSetTenantStatus,
-  callGetTenantConnectionList,
-  callAddTenantConnection,
-  callUpdateTenantConnection,
-  callDeleteTenantConnection,
-  callGetTenantDomainList,
-  callAddTenantDomain,
-  callUpdateTenantDomain,
-  callDeleteTenantDomain,
+  callSetTenantLock,
 } from './services'
 
 // Validation
 export {
   tenantFormSchema,
+  tenantEditFormSchema,
   tenantFormDefaultValues,
-  tenantConnectionFormSchema,
-  tenantConnectionFormDefaultValues,
-  tenantDomainFormSchema,
-  tenantDomainFormDefaultValues,
 } from './validation'
-export type {
-  TenantFormData,
-  TenantConnectionFormData,
-  TenantDomainFormData,
-} from './validation'
+export type { TenantFormData } from './validation'
 
 // Hooks
-export {
-  useTenantForm,
-  useTenantConnectionForm,
-  useTenantDomainForm,
-} from './hooks'
-export type {
-  UseTenantFormOptions,
-  UseTenantConnectionFormOptions,
-  UseTenantDomainFormOptions,
-} from './hooks'
+export { useTenantForm } from './hooks'
+export type { UseTenantFormOptions } from './hooks'
 
 // Routes
 export {
@@ -144,8 +88,6 @@ export {
   getTenantCreatePath,
   getTenantDetailPath,
   getTenantEditPath,
-  getTenantConnectionsPath,
-  getTenantDomainsPath,
   configureTenantNavigate,
   navigateTenant,
   tenantPaths,
@@ -174,11 +116,7 @@ export {
   BASE_URL_TENANT,
 } from './constants'
 
-export {
-  getTenantListMock,
-  getTenantDomainsMock,
-  getTenantConnectionsMock,
-} from './mocks'
+export { getTenantListMock } from './mocks'
 
 // Theme
 export { defaultTenantTheme } from './theme'

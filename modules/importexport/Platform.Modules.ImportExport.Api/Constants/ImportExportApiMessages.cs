@@ -12,14 +12,5 @@ public static class ImportExportFormFieldNames
 
 public static class ImportExportApiMessages
 {
-    public const string FileRequired = "File is required.";
-
-    public const string TemplateCodeRequired = "TemplateCode is required.";
-
-    public const string TemplateNameRequired = "Template name is required.";
-
-    public static string ImportFailedWithRowErrors(int failedRowCount) =>
-        $"Import failed: {failedRowCount} row(s) have validation errors.";
-
     public const string ImportCompleted = "Import completed.";
 }

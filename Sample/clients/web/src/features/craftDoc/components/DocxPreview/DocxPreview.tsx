@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { renderAsync } from 'docx-preview'
+import { getErrorMessage } from '@platform/core'
 import type { PreviewMode } from '../../types'
 
 export type DocxPreviewProps = {
@@ -208,9 +209,7 @@ export function DocxPreview({
       .catch((error) => {
         if (cancelled) return
         setRendering(false)
-        setRenderError(
-          error instanceof Error ? error.message : 'Unable to preview this document.',
-        )
+        setRenderError(getErrorMessage(error, 'Unable to preview this document.'))
       })
 
     return () => {

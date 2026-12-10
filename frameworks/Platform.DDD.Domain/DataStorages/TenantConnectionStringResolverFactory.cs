@@ -9,6 +9,13 @@ namespace Platform.DDD.Domain.DataStorages;
 /// <see cref="ITenantConnectionStringResolver"/> (key = <c>DbContext</c> type name):
 /// no tenant → <c>ConnectionStrings:{DbContextName}</c>; with tenant → connection name = tenant <see cref="Guid"/>.
 /// </summary>
+/// <remarks>
+/// Host có thể đăng ký keyed <see cref="ITenantIdResolver"/> theo tên <c>DbContext</c>: context đó lấy tenant từ
+/// resolver riêng trước ambient (ADR 2026-11-19 realm-scope-lock D2.1 — context identity trỏ tenant gốc của tài khoản
+/// dù phiên đã đổi sang tenant con). Resolver riêng trả <c>null</c> thì về chuỗi mặc định: ambient (job / provisioner
+/// <c>BeginScope</c>) rồi <see cref="ITenantIdResolverFactory"/>. Danh tính máy (API key, Basic — không có claim realm)
+/// vì thế vẫn theo header / query như trước; D2.1 chỉ ghim theo claim của phiên đăng nhập.
+/// </remarks>
 public sealed class TenantConnectionStringResolverFactory(
     ICurrentTenantAccessor currentTenantAccessor,
     ITenantIdResolverFactory tenantIdResolverFactory,
@@ -23,7 +30,11 @@ public sealed class TenantConnectionStringResolverFactory(
     {
         ArgumentNullException.ThrowIfNull(dbContextType);
 
-        Guid? tenantId = _currentTenantAccessor.TenantId;
+        var contextResolver = _serviceProvider.GetKeyedService<ITenantIdResolver>(dbContextType.Name);
+        Guid? tenantId = contextResolver is null
+            ? null
+            : await contextResolver.GetTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        tenantId ??= _currentTenantAccessor.TenantId;
         if (!tenantId.HasValue)
             tenantId = await _tenantIdResolverFactory.GetTenantIdAsync(cancellationToken).ConfigureAwait(false);
 

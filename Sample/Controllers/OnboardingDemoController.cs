@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Platform.Workflow.Abstractions;
 using Sample.Entities;
 using Sample.Persistence;
+using Sample.Services;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
@@ -14,7 +16,7 @@ public class OnboardingDemoController(
     SampleMasterDbContext dbContext,
     IWorkflowService? workflowService = null,
     IWorkflowDefinitionService? workflowDefinitionService = null,
-    IWorkflowInstanceService? workflowInstanceService = null) : ControllerBase
+    IWorkflowInstanceService? workflowInstanceService = null) : AppApiControllerBase
 {
     public const string ProcessCode = "ONBOARDING_PROCESS";
     public const string SharedWorkflowDefinitionId = "36456fc5c91084b7";
@@ -234,14 +236,11 @@ public class OnboardingDemoController(
     {
         await EnsureSeededAsync(cancellationToken).ConfigureAwait(false);
 
-        var step = await dbContext.OnboardingSteps
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (step == null)
-        {
-            return NotFound(new { message = $"Không tìm thấy bước với ID: {id}" });
-        }
+        var step = SampleRequestGuard.RequireOnboardingStep(
+            await dbContext.OnboardingSteps
+                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                .ConfigureAwait(false),
+            id);
 
         // Cập nhật trạng thái bước hiện tại sang Completed
         step.Status = "Completed";
@@ -278,23 +277,13 @@ public class OnboardingDemoController(
             {
                 if (workflowService != null && !string.IsNullOrWhiteSpace(processMapping.WorkflowDefinitionId))
                 {
-                    try
-                    {
-                        var runResult = await workflowService.RunAsync(
+                    processMapping.InstanceId = await OnboardingWorkflowRunner.TryStartAsync(
+                            workflowService,
                             processMapping.WorkflowDefinitionId,
-                            new Dictionary<string, object> { ["ProcessCode"] = ProcessCode },
-                            correlationId: processMapping.Id.ToString(),
-                            cancellationToken: cancellationToken).ConfigureAwait(false);
-
-                        if (!string.IsNullOrWhiteSpace(runResult?.WorkflowInstanceId))
-                        {
-                            processMapping.InstanceId = runResult.WorkflowInstanceId;
-                        }
-                    }
-                    catch
-                    {
-                        // Fallback in-memory demo
-                    }
+                            ProcessCode,
+                            processMapping.Id.ToString(),
+                            cancellationToken).ConfigureAwait(false)
+                        ?? processMapping.InstanceId;
                 }
 
                 processMapping.InstanceId ??= Guid.NewGuid().ToString("N")[..16];
@@ -320,23 +309,16 @@ public class OnboardingDemoController(
     {
         await EnsureSeededAsync(cancellationToken).ConfigureAwait(false);
 
-        var step = await dbContext.OnboardingSteps
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
-            .ConfigureAwait(false);
+        var step = SampleRequestGuard.RequireOnboardingStep(
+            await dbContext.OnboardingSteps
+                .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+                .ConfigureAwait(false),
+            id);
 
-        if (step == null)
-        {
-            return NotFound(new { message = $"Không tìm thấy bước với ID: {id}" });
-        }
-
-        var processMapping = await dbContext.BusinessWorkflowMappings
-            .FirstOrDefaultAsync(m => (step.UserId != null && m.UserId == step.UserId) || m.StepCode == ProcessCode || m.WorkflowDefinitionId == SharedWorkflowDefinitionId, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (processMapping == null)
-        {
-            return NotFound(new { message = "Chưa được cấu hình workflow mapping cho quy trình Onboarding." });
-        }
+        var processMapping = SampleRequestGuard.RequireOnboardingMapping(
+            await dbContext.BusinessWorkflowMappings
+                .FirstOrDefaultAsync(m => (step.UserId != null && m.UserId == step.UserId) || m.StepCode == ProcessCode || m.WorkflowDefinitionId == SharedWorkflowDefinitionId, cancellationToken)
+                .ConfigureAwait(false));
 
         object? workflowData = null;
         var isInstance = !string.IsNullOrWhiteSpace(processMapping.InstanceId);

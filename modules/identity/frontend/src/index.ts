@@ -4,8 +4,16 @@ export {
   sessionKey,
   type IdentityCompanyProfile,
   type IdentityConfig,
+  type IdentityRealm,
 } from './config'
 export { identityHttp, identityRequest, getAccessToken, type IdentityRequestOptions } from './http'
+export {
+  ACCESS_MODE_CLAIM,
+  READONLY_ACCESS_MODE,
+  decodeAccessTokenClaims,
+  getAccessTokenClaims,
+  isReadOnlySession,
+} from './accessMode'
 export {
   authService,
   hasPermission,
@@ -98,6 +106,17 @@ export {
   type LoginCatalogItem,
 } from './services/loginCatalog'
 export { LoginPage, type LoginBranding, type LoginPageProps, type LoginPageContext } from './pages/LoginPage'
+export {
+  SystemInstallPage,
+  type SystemInstallPageContext,
+  type SystemInstallPageProps,
+} from './pages/SystemInstallPage'
+export {
+  installSystem,
+  type SystemInstallError,
+  type SystemInstallInput,
+  type SystemInstallResult,
+} from './services/install'
 export { UsersPage, type UsersPageContext, type UsersPageProps } from './pages/UsersPage'
 export { UserFormPage, type UserFormPageContext, type UserFormPageProps } from './pages/UserFormPage'
 export { UserForm, type UserFormContext, type OrgUnitOption, type UserFormProps, type UserFormValues } from './pages/UserForm'
@@ -107,7 +126,8 @@ export { RolePolicyDialog, type RolePolicyDialogProps } from './pages/RolePolicy
 export { RolePolicyPanel, type RolePolicyPanelProps } from './pages/RolePolicyPanel'
 export { PolicyScopesPage } from './pages/PolicyScopesPage'
 export { CreatePolicyLimitDialog, type CreatePolicyLimitDialogProps } from './pages/CreatePolicyLimitDialog'
-export { PlatformUsersPage, type PlatformUsersPageProps } from './pages/PlatformUsersPage'
+export { PlatformUsersPage } from './pages/PlatformUsersPage'
+export { PLATFORM_API_PERMISSIONS, PLATFORM_MENU_PERMISSIONS } from './routes'
 export {
   canMutatePolicyCatalog,
   matchesPolicySearch,

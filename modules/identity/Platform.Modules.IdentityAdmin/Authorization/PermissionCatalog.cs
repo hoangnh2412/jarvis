@@ -30,12 +30,9 @@ public static class PermissionCatalog
         string.Equals(code, Wildcard, StringComparison.Ordinal)
         || string.Equals(code, SystemAll, StringComparison.Ordinal);
 
-    /// <summary>Catalog cho UI gán vai trò tầng App — loại quyền chỉ cấp hệ thống (shell, catalog tenant).</summary>
+    /// <summary>Catalog cho UI gán vai trò tầng App — loại quyền chỉ cấp shell / operator nền tảng.</summary>
     public static IEnumerable<PermissionDescriptor> ForAppRoleCatalog(IEnumerable<PermissionDescriptor> permissions) =>
-        permissions.Where(permission =>
-            !string.Equals(permission.Code, PlatformPermissions.ShellAccess, StringComparison.Ordinal)
-            && !string.Equals(permission.Code, PlatformPermissions.TenantView, StringComparison.Ordinal)
-            && !string.Equals(permission.Code, PlatformPermissions.TenantManage, StringComparison.Ordinal));
+        permissions.Where(permission => !PlatformPermissionCodes.IsPlatformCode(permission.Code));
 
     /// <summary>Catalog cho UI gán vai trò tầng Platform.</summary>
     public static IEnumerable<PermissionDescriptor> ForPlatformRoleCatalog(IEnumerable<PermissionDescriptor> permissions) =>

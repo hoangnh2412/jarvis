@@ -40,13 +40,16 @@ public interface ISettingManager
     /// <returns>Model plaintext, hoặc null nếu tenant chưa có bản ghi.</returns>
     Task<SettingModel?> GetAsync(string key, CancellationToken cancellationToken = default);
 
+    /// <summary>Như <see cref="GetAsync"/> nhưng chưa có bản ghi ⇒ <c>NotFoundException</c> <see cref="SettingErrorCode.NotFound"/>.</summary>
+    Task<SettingModel> GetRequiredAsync(string key, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Đọc toàn bộ bản ghi đã lưu của một Group (Memory → Redis → DB theo snapshot group).
     /// Chỉ trả các Key đã có row trong DB — khác với <see cref="GetFormAsync"/> có kèm default từ Library.
     /// </summary>
     /// <param name="group">Mã nhóm.</param>
     /// <param name="cancellationToken">Token hủy thao tác.</param>
-    Task<IReadOnlyList<SettingModel>> GetByGroupAsync(string group, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SettingModel>> GetByGroupAsync(string? group, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Dựng payload form UI: mọi definition trong Group ghép với Value đã lưu (cache group) hoặc DefaultValue từ Library.
@@ -55,7 +58,7 @@ public interface ISettingManager
     /// <param name="group">Mã nhóm.</param>
     /// <param name="cancellationToken">Token hủy thao tác.</param>
     /// <exception cref="Platform.DDD.Domain.Shared.ExceptionHandling.NotFoundException">Group không có definition nào.</exception>
-    Task<IReadOnlyList<SettingFormItemModel>> GetFormAsync(string group, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SettingFormItemModel>> GetFormAsync(string? group, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Tạo mới một row từ definition đã đăng ký (runtime create — không seed sẵn).

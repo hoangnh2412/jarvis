@@ -1,4 +1,4 @@
-using Platform.Authorization.Domain;
+﻿using Platform.Authorization.Domain;
 using Platform.Authorization.EntityFramework.Persistence;
 
 namespace Platform.Authorization.EntityFramework.Persistence;
@@ -69,9 +69,9 @@ public static class OrgAuthorizationSeed
                 {
                     Id = Guid.Parse("21000000-0000-0000-0000-000000000008"),
                     Order = 1,
-                    LeftOperand = "Resource.LegalEntityId",
+                    LeftOperand = "Resource.BusinessProfileId",
                     Operator = "==",
-                    RightOperand = "User.LegalEntityId",
+                    RightOperand = "User.BusinessProfileId",
                 },
             ],
         };

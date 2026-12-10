@@ -1,9 +1,10 @@
+using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Platform.DDD.Domain.Shared.Attributes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using System.Text.RegularExpressions;
 
 namespace Platform.Mvc.ExceptionHandling;
 
@@ -16,6 +17,7 @@ public static class ApplicationBuilderExtension
     /// - Request path matches at least one regex in <c>Includes</c> (when Includes is not empty).
     /// - Request path does not match any regex in <c>Excludes</c>.
     /// - Endpoint is not marked with <see cref="IgnoreMiddlewareAttribute"/> for this middleware type.
+    /// - When <c>SkipWhenClaimsAll</c> is set, middleware is skipped if the authenticated user satisfies all claim conditions (AND).
     /// Configuration section lookup order:
     /// <c>Middlewares:{name}Middleware</c> then <c>Middlewares:{name}</c>.
     /// </summary>
@@ -69,6 +71,9 @@ public static class ApplicationBuilderExtension
                     return false;
             }
 
+            if (ShouldSkipForClaims(httpContext.User, option.SkipWhenClaimsAll))
+                return false;
+
             var endpoint = httpContext.GetEndpoint();
             if (endpoint == null)
                 return true;
@@ -81,5 +86,32 @@ public static class ApplicationBuilderExtension
         }, x => x.UseMiddleware<T>());
 
         return app;
+    }
+
+    internal static bool ShouldSkipForClaims(ClaimsPrincipal? user, MiddlewareClaimCondition[] conditions)
+    {
+        if (conditions.Length == 0)
+            return false;
+
+        if (user?.Identity?.IsAuthenticated != true)
+            return false;
+
+        foreach (var condition in conditions)
+        {
+            if (string.IsNullOrWhiteSpace(condition.Type))
+                return false;
+
+            var claim = user.FindFirst(condition.Type);
+            if (claim is null)
+                return false;
+
+            if (!string.IsNullOrWhiteSpace(condition.Value)
+                && !string.Equals(claim.Value, condition.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

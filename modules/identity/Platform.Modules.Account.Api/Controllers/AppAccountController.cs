@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Platform.DDD.Application.Contracts.Commands;
 using Platform.Modules.Account.Abstractions;
+using Platform.DDD.Domain.DataStorages;
 using Platform.Modules.Account.Commands;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.Account.Api.Controllers;
 
@@ -13,17 +15,22 @@ namespace Platform.Modules.Account.Api.Controllers;
 public sealed class AppAccountController(
     IAsyncCommandHandler<AppLoginCommand, AppLoginResult> login,
     IAsyncCommandHandler<AppRefreshTokenCommand, AppLoginResult> refresh,
-    IAsyncCommandDispatcher commands) : ControllerBase
+    IAsyncCommandDispatcher commands) : AppApiControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
-    public async Task<IActionResult> Login([FromBody] AppLoginBody body, CancellationToken cancellationToken)
+    public async Task<IActionResult> Login(
+        [FromBody] AppLoginBody body,
+        [FromServices] IEnumerable<ITenantDomainLookup> domainLookups,
+        CancellationToken cancellationToken)
     {
+        var scope = await AppLoginScope.ResolveAsync(Request, domainLookups.FirstOrDefault(), cancellationToken)
+            .ConfigureAwait(false);
         var result = await login.HandleAsync(
                 new AppLoginCommand
                 {
-                    TenantCode = body.TenantCode ?? string.Empty,
-                    OrgCode = body.OrgCode ?? string.Empty,
+                    TenantId = scope.TenantId,
+                    OrgId = scope.OrgId,
                     UserName = body.UserName,
                     Password = body.Password,
                 },
@@ -41,6 +48,7 @@ public sealed class AppAccountController(
 
     [HttpPost("refresh")]
     [AllowAnonymous]
+    [AllowWhenReadOnly]
     public async Task<IActionResult> Refresh([FromBody] AppRefreshBody body, CancellationToken cancellationToken)
     {
         var result = await refresh.HandleAsync(
@@ -59,6 +67,7 @@ public sealed class AppAccountController(
 
     [HttpPost("logout")]
     [Authorize]
+    [AllowWhenReadOnly]
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
         await commands.DispatchAsync(new LogoutCommand(), cancellationToken).ConfigureAwait(false);
@@ -67,6 +76,7 @@ public sealed class AppAccountController(
 
     [HttpPut("password")]
     [Authorize]
+    [AllowWhenReadOnly]
     public async Task<IActionResult> ChangePassword([FromBody] AppChangePasswordBody body, CancellationToken cancellationToken)
     {
         await commands.DispatchAsync(
@@ -93,7 +103,7 @@ public sealed class AppAccountController(
         return Ok();
     }
 
-    public sealed record AppLoginBody(string UserName, string Password, string? TenantCode, string? OrgCode);
+    public sealed record AppLoginBody(string UserName, string Password);
 
     public sealed record AppRefreshBody(string? RefreshToken);
 

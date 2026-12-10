@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AdminList, ConfirmDialog, Tag, type AdminListColumn, type RowActionItem } from '@platform/core'
+import { AdminList, ConfirmDialog, Tag, getErrorMessage, type AdminListColumn, type RowActionItem } from '@platform/core'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -27,7 +27,7 @@ export function PolicyScopesPage() {
   const [pendingDelete, setPendingDelete] = useState<AuthorizationPolicyDetail | null>(null)
 
   const policiesQuery = useQuery({
-    queryKey: identityQueryKeys.authorizationPolicies,
+    queryKey: identityQueryKeys.authorizationPolicies(),
     queryFn: listAuthorizationPolicies,
     retry: false,
   })
@@ -44,9 +44,9 @@ export function PolicyScopesPage() {
   )
 
   const refreshPolicies = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.authorizationPolicies })
-    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.policyLimits })
-    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.permissionCatalog })
+    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.authorizationPolicies() })
+    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.policyLimits() })
+    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.permissionCatalog() })
   }, [queryClient])
 
   const deleteMutation = useMutation({
@@ -105,7 +105,7 @@ export function PolicyScopesPage() {
         searchPlaceholder="Tìm mã hoặc tên phạm vi…"
         emptyMessage={
           policiesQuery.isError
-            ? 'Không tải được danh mục phạm vi.'
+            ? getErrorMessage(policiesQuery.error, 'Không tải được danh mục phạm vi.')
             : policiesQuery.isLoading
               ? 'Đang tải danh mục phạm vi…'
               : 'Không tìm thấy phạm vi phù hợp.'

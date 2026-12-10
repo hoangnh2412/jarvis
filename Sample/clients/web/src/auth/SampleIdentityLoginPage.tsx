@@ -1,23 +1,26 @@
 import { Navigate } from 'react-router-dom'
 import { ACCOUNT_ROUTES } from '@platform/core'
 import { DEFAULT_IDENTITY_ROUTES, LoginPage } from '@platform/identity'
-import { DASHBOARD_ROUTES } from '../features/dashboard/routes/paths'
 import { isAuthenticated } from './accessToken'
+import { shellHomePath } from '../routing/ShellAdminLayout'
 
 export type SampleIdentityLoginPageProps = {
   realm: 'app' | 'platform'
 }
 
-/** Cổng đăng nhập identity (app tenant/org hoặc platform Master). */
+/**
+ * Cổng đăng nhập identity (app tenant/org hoặc platform Master).
+ * Chỉ tự về trang chủ khi đã có phiên của chính `realm` này — phiên realm kia không tính.
+ */
 export function SampleIdentityLoginPage({ realm }: SampleIdentityLoginPageProps) {
-  if (isAuthenticated()) {
-    return <Navigate to={DASHBOARD_ROUTES.home} replace />
+  if (isAuthenticated(realm)) {
+    return <Navigate to={shellHomePath(realm)} replace />
   }
 
   return (
     <LoginPage
       realm={realm}
-      redirectTo={DASHBOARD_ROUTES.home}
+      redirectTo={shellHomePath(realm)}
       appLoginPath={DEFAULT_IDENTITY_ROUTES.appLogin}
       platformLoginPath={DEFAULT_IDENTITY_ROUTES.platformLogin}
       forgotPasswordPath={ACCOUNT_ROUTES.forgotPassword}

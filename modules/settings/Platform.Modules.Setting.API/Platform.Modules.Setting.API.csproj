@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Platform.Modules.Setting\Platform.Modules.Setting.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Authentication\Platform.Authentication.csproj" />
   </ItemGroup>
 
 </Project>

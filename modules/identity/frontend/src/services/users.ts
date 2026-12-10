@@ -1,14 +1,20 @@
+import { getIdentityRealm, type IdentityRealm } from '../config'
 import { identityHttp } from '../http'
 
+/**
+ * Khóa query của module theo realm — URL quản trị đổi theo realm (`identityAdminApiBase`) nên App và Platform
+ * không dùng chung cache. Realm đứng ngay sau gốc để vô hiệu theo tiền tố (vd. `permissionCatalog`) chỉ trúng realm đó.
+ */
 export const identityQueryKeys = {
-  users: ['identity', 'users'] as const,
-  roles: ['identity', 'roles'] as const,
-  permissionCatalog: ['authorization', 'catalog'] as const,
-  permissionCatalogItems: ['authorization', 'catalog', 'items'] as const,
-  policyLimits: ['authorization', 'catalog', 'policies'] as const,
-  authorizationPolicies: ['authorization', 'policies'] as const,
-  authorizationOperands: ['authorization', 'operands'] as const,
-  authorizationOperators: ['authorization', 'operators'] as const,
+  users: (realm: IdentityRealm = getIdentityRealm()) => ['identity', realm, 'users'] as const,
+  roles: (realm: IdentityRealm = getIdentityRealm()) => ['identity', realm, 'roles'] as const,
+  permissionCatalog: (realm: IdentityRealm = getIdentityRealm()) => ['authorization', realm, 'catalog'] as const,
+  permissionCatalogItems: (realm: IdentityRealm = getIdentityRealm()) => ['authorization', realm, 'catalog', 'items'] as const,
+  policyLimits: (realm: IdentityRealm = getIdentityRealm()) => ['authorization', realm, 'catalog', 'policies'] as const,
+  authorizationPolicies: (realm: IdentityRealm = getIdentityRealm()) => ['authorization', realm, 'policies'] as const,
+  authorizationOperands: (realm: IdentityRealm = getIdentityRealm()) => ['authorization', realm, 'operands'] as const,
+  authorizationOperators: (realm: IdentityRealm = getIdentityRealm()) => ['authorization', realm, 'operators'] as const,
+  /** URL cố định `/api/v1/platform/users` — chỉ realm Platform. */
   platformUsers: ['platform', 'users'] as const,
 }
 

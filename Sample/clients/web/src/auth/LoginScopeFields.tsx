@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FieldSelect, type FieldSelectOption } from '@platform/core'
+import { FieldSelect, getErrorMessage, type FieldSelectOption } from '@platform/core'
 import {
   formatLoginScopeLabel,
   listLoginOrgs,
@@ -50,10 +50,10 @@ export function LoginScopeFields({
         setTenantRows(items)
         setTenantStatus(items.length === 0 ? 'Không có tenant' : 'Chọn tenant')
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return
         setTenantRows([])
-        setTenantStatus('Không tải được tenant')
+        setTenantStatus(getErrorMessage(error, 'Không tải được tenant'))
       })
     return () => {
       cancelled = true
@@ -79,10 +79,10 @@ export function LoginScopeFields({
         setOrgState({ tenantId, rows: items })
         setOrgStatus(items.length === 0 ? 'Không có tổ chức' : 'Chọn tổ chức')
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (cancelled) return
         setOrgState({ tenantId, rows: [] })
-        setOrgStatus('Không tải được tổ chức')
+        setOrgStatus(getErrorMessage(error, 'Không tải được tổ chức'))
       })
     return () => {
       cancelled = true

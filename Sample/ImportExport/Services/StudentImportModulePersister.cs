@@ -11,12 +11,15 @@ using Sample.Persistence;
 namespace Sample.ImportExport.Services;
 
 /// <summary>
-/// Demo persister: maps import rows with fields <c>Name</c> / <c>Age</c> into <see cref="Student"/>.
+/// Demo persister: binds import rows (Name / Age) vào <see cref="Student"/> qua DictionaryPropertyBinder.
 /// </summary>
 public sealed class StudentImportModulePersister(
     ISampleTenantUnitOfWork unitOfWork,
     ICurrentTenant<CurrentTenantInfo> currentTenant) : IImportModulePersister
 {
+    private static readonly HashSet<string> BindWhitelist =
+        new(StringComparer.OrdinalIgnoreCase) { "Name", "Age" };
+
     public string EntityKey => ImportExportEntityKeys.Student;
 
     public async Task<ImportPersistResult> SaveAsync(
@@ -35,17 +38,18 @@ public sealed class StudentImportModulePersister(
             var row = rows[i];
             try
             {
-                var name = GetString(row, "Name");
-                if (string.IsNullOrWhiteSpace(name))
-                    throw new InvalidOperationException("Name is required.");
-
-                entities.Add(new Student
+                var student = new Student
                 {
                     Id = Guid.NewGuid(),
-                    Name = name.Trim(),
-                    Age = GetInt32(row, "Age"),
-                    TenantId = tenantId
-                });
+                    Name = string.Empty,
+                    TenantId = tenantId,
+                };
+                DictionaryPropertyBinder.Bind(student, row, BindWhitelist);
+                if (string.IsNullOrWhiteSpace(student.Name))
+                    throw new InvalidOperationException("Name is required.");
+
+                student.Name = student.Name.Trim();
+                entities.Add(student);
             }
             catch (Exception ex)
             {
@@ -77,37 +81,5 @@ public sealed class StudentImportModulePersister(
             throw new InvalidOperationException("TenantId is required to persist students.");
 
         return tenantId.Value;
-    }
-
-    private static string? GetString(IReadOnlyDictionary<string, object?> row, string key)
-    {
-        if (!TryGet(row, key, out var value) || value is null)
-            return null;
-        return Convert.ToString(value);
-    }
-
-    private static int GetInt32(IReadOnlyDictionary<string, object?> row, string key)
-    {
-        if (!TryGet(row, key, out var value) || value is null || value is "")
-            return 0;
-        return Convert.ToInt32(value);
-    }
-
-    private static bool TryGet(IReadOnlyDictionary<string, object?> row, string key, out object? value)
-    {
-        if (row.TryGetValue(key, out value))
-            return true;
-
-        foreach (var pair in row)
-        {
-            if (string.Equals(pair.Key, key, StringComparison.OrdinalIgnoreCase))
-            {
-                value = pair.Value;
-                return true;
-            }
-        }
-
-        value = null;
-        return false;
     }
 }

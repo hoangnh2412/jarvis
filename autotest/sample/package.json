@@ -7,7 +7,11 @@
     "test": "playwright test --config drivers/playwright/playwright.config.ts",
     "test:api": "playwright test --config drivers/playwright/playwright.config.ts tests/api",
     "test:ui": "playwright test --config drivers/playwright/playwright.config.ts tests/ui",
-    "test:smoke": "playwright test --config drivers/playwright/playwright.config.ts --grep @smoke"
+    "test:smoke": "playwright test --config drivers/playwright/playwright.config.ts --grep @smoke",
+    "test:lock": "playwright test --config drivers/playwright/playwright.config.ts --grep @lock",
+    "test:catalog": "playwright test --config drivers/playwright/playwright.config.ts --grep @catalog",
+    "test:child-tenant": "playwright test --config drivers/playwright/playwright.config.ts --grep @child-tenant",
+    "test:list": "playwright test --config drivers/playwright/playwright.config.ts --list"
   },
   "dependencies": {
     "@jarvis/autotest": "*",

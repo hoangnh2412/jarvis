@@ -2,12 +2,15 @@ using Platform.DDD.Domain.Shared.Messaging;
 
 namespace Platform.Modules.Account.Commands;
 
-/// <summary>Đăng nhập tầng App: mã tenant, mã org, rồi user trên identity store của tenant.</summary>
+/// <summary>
+/// Đăng nhập tầng App (ADR 2026-11-19 realm-scope-lock D2): tenant và org do API xác định từ request
+/// (tenant: domain → <c>X-Tenant-Id</c> → query; org: <c>X-Org-Id</c>), rồi tìm user trên identity store của tenant.
+/// </summary>
 public sealed record AppLoginCommand : ICommand
 {
-    public required string TenantCode { get; init; }
+    public Guid? TenantId { get; init; }
 
-    public required string OrgCode { get; init; }
+    public Guid? OrgId { get; init; }
 
     public required string UserName { get; init; }
 

@@ -45,4 +45,9 @@ public interface ISettingEntity : ITenantEntity, IEntity<Guid>
     /// When true, the value cannot be updated or deleted.
     /// </summary>
     bool IsReadOnly { get; set; }
+
+    /// <summary>
+    /// Organization that owns this setting value. Null means tenant-level or platform-level.
+    /// </summary>
+    Guid? OrgId { get; set; }
 }

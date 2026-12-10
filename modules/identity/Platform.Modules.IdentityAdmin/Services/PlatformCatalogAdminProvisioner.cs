@@ -1,19 +1,26 @@
-using Platform.Authorization.EntityFramework.Persistence;
-using Platform.Modules.IdentityAdmin.Authorization;
-using Platform.Tenants.Services;
 using Microsoft.AspNetCore.Identity;
 using Platform.Authentication.Identity;
 using Platform.Authentication.Identity.Domain;
+using Platform.Authorization.EntityFramework.Persistence;
+using Platform.DDD.Domain.Services;
+using Platform.DDD.Domain.Shared.ExceptionHandling;
+using Platform.Modules.IdentityAdmin.Authorization;
 using Platform.Tenants.Models;
 using Platform.Tenants.Services;
 
 namespace Platform.Modules.IdentityAdmin.Services;
 
+/// <summary>
+/// Tạo user <c>TENANT_ADMIN</c> / <c>ORG_ADMIN</c> vào identity của <b>tenant vừa tạo</b>. Người gọi là phiên Platform
+/// (không có claim tenant) nên phải ghim ambient tenant = <c>tenantId</c> trước truy vấn identity đầu tiên — khi mỗi tenant
+/// một CSDL, kết nối identity mới trỏ đúng CSDL của tenant mới (ADR 2026-11-19 realm-scope-lock D2.1, D3).
+/// </summary>
 public sealed class PlatformCatalogAdminProvisioner(
     ITenantManager tenants,
     IAppIdentityStore tenantIdentity,
     IPasswordHasher<User> passwordHasher,
-    TenantBusinessRoleCopy roles) : IPlatformCatalogAdminProvisioner
+    TenantBusinessRoleCopy roles,
+    ICurrentTenantAccessor tenantAccessor) : IPlatformCatalogAdminProvisioner
 {
     public Task<CatalogAdminProvisionResult> ProvisionTenantAdminAsync(
         Guid tenantId,
@@ -52,10 +59,12 @@ public sealed class PlatformCatalogAdminProvisioner(
         var password = NormalizeRequired(admin.Password, 128);
         var displayName = string.IsNullOrWhiteSpace(admin.DisplayName) ? null : admin.DisplayName.Trim();
 
-        var tenantDb = tenantIdentity.DbContext;
-
         _ = await tenants.GetByIdAsync(tenantId, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("Không thấy tenant vừa tạo trên Master.");
+            ?? throw new NotFoundException(IdentityAdminErrorCode.CatalogTenantNotFound);
+
+        // Ghim tenant đích cho mọi truy vấn identity bên dưới (kết nối mở lần đầu đọc ambient này).
+        using var scope = tenantAccessor.BeginScope(tenantId);
+        var tenantDb = tenantIdentity.DbContext;
 
         var role = await roles.EnsureAsync(roleName, cancellationToken).ConfigureAwait(false);
         var user = new User
@@ -77,7 +86,7 @@ public sealed class PlatformCatalogAdminProvisioner(
         {
             UserId = user.Id,
             ClaimType = PermissionCatalog.ClaimType,
-            ClaimValue = PlatformPermissions.ShellAccess,
+            ClaimValue = PlatformShellPermissions.Access,
         });
         if (displayName is not null)
         {
@@ -101,7 +110,7 @@ public sealed class PlatformCatalogAdminProvisioner(
     {
         var text = value?.Trim() ?? string.Empty;
         if (text.Length == 0 || text.Length > maxLength)
-            throw new ArgumentException("Thông tin tài khoản admin không hợp lệ.");
+            throw new BadRequestException(IdentityAdminErrorCode.CatalogAdminInvalid);
         return text;
     }
 

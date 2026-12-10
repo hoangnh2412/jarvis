@@ -1,0 +1,276 @@
+id: WF-009
+type: feature
+title: "Numbering (NUM) — backend .NET + frontend React + test"
+module: NUM
+feature: num-template, num-generate, num-history
+status: running
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-05T16:00:00+07:00
+    content: "ok — 11 bước, tách verify acceptance + verify evident, evident theo loại việc"
+    source: chat
+
+context: "Module NUM đã có đầy đủ tài liệu: BR 21 [OK], UC 5 [OK], FR 16 [OK], AC 36 [OK], TC 54, SAD NUM-CMP-001, ADR Proposed (18 decisions), Data Model NUM-DB-001, API Spec NUM-API-001, Prototype 3 tab (approved). path_map đã cấu hình (backend→frameworks/modules/Sample/UnitTest, frontend→frameworks/frontend/modules/*/frontend). PostgreSQL — dùng INSERT ON CONFLICT thay MERGE."
+
+runs: []
+
+steps:
+  - id: 01-scaffold
+    name: "Scaffold 4 package .NET + Abstractions interface"
+    owner: backend-developer
+    skill: minipower-backend-scaffold-dotnet
+    status: todo
+    inputs:
+      - "docs/num/sad.md §4.3 (package structure: Numbering, Abstractions, EntityFramework, Api)"
+      - "docs/num/sad.md §4.6 (DI interface INumberingService)"
+      - "docs/num/api.md §4 (DTO: NumberingTemplateDto, NumberingResultDto, CounterDto, NumberingHistoryDto)"
+    outputs:
+      - "modules/numbering/Platform.Numbering/ (domain project)"
+      - "modules/numbering/Platform.Numbering.Abstractions/ (INumberingService + DTO)"
+      - "modules/numbering/Platform.Numbering.EntityFramework/ (persistence)"
+      - "modules/numbering/Platform.Numbering.Api/ (HTTP controller)"
+      - "Solution references trong Platform.sln"
+    acceptance:
+      - "`dotnet build` exit 0 cho 4 project"
+      - "INumberingService interface khớp SAD §4.6 (NextAsync, SetCounterAsync, GetCurrentAsync, FindByContextAsync, SoftDeleteHistoryAsync)"
+      - "NumberingResult record có Counter + FormattedValue"
+      - "Layer dependency: Abstractions không reference EF/Api; Core không reference Api"
+    evident: "`dotnet build` output 0 error"
+    gate: none
+
+  - id: 02-entity-migration
+    name: "Entity + EF mapping + migration"
+    owner: backend-developer
+    skill: minipower-backend-entityframework-dotnet
+    status: todo
+    depends_on:
+      - 01-scaffold
+    inputs:
+      - "docs/num/db.md (ERD 3 bảng, từ điển dữ liệu, index, enum ResetCycle)"
+      - "docs/num/sad.md §4.1 (entity model)"
+      - "ADR D3 (3 entity), D4 (FK TemplateId), D5 (sentinel Guid.Empty), D7 (PeriodKey), D11 (State JSON)"
+    outputs:
+      - "NumberingTemplate entity + NumberingSequence entity + NumberingHistory entity"
+      - "3 EntityConfiguration (table, column, index, FK)"
+      - "Migration: tạo 3 bảng + unique index + FK"
+      - "ResetCycle enum (None=0, Yearly=1, Quarterly=2, Monthly=3)"
+    acceptance:
+      - "`dotnet ef migrations add` thành công"
+      - "`dotnet build` exit 0"
+      - "Unique index (TenantId, OrgId, Key) trên Template"
+      - "Unique index (TemplateId, PeriodKey, PartitionKey) trên Sequence"
+      - "Index (TemplateId, IsDeleted, GeneratedAt DESC) trên History"
+      - "State column nvarchar(max) default '{}'"
+      - "ContextJson column nvarchar(max) default '{}'"
+      - "History.Id là bigint IDENTITY"
+    evident: "`dotnet build` output + migration file tạo thành công"
+    gate: none
+
+  - id: 03-domain-logic
+    name: "Domain logic — NumberingEngine, format, hook, period"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: todo
+    depends_on:
+      - 02-entity-migration
+    inputs:
+      - "docs/num/sad.md §4.4 (luồng Next()), §4.7 (INumberingPolicy), §4.8 (INSERT ON CONFLICT SQL)"
+      - "docs/num/num-generate/br.md (NUM-BR-101..108)"
+      - "docs/num/num-generate/fr.md (NUM-FR-101..105)"
+      - "ADR D9 (atomic INSERT ON CONFLICT), D10 (declarative Guard+WriteState), D11 (State JSON), D15 (timezone SET fallback UTC)"
+    outputs:
+      - "NumberingEngine: resolve template → compute period → build SQL → format"
+      - "INumberingPolicy + NumberingRuleBuilder (Guard, WriteState, CompareOp)"
+      - "Format logic: built-in placeholder ({SEQ:N}, {YYYY}, {MM}, {DD}, {QQ}) + context dict"
+      - "Period logic: computePeriodKey(resetCycle, timezone)"
+      - "INSERT ... ON CONFLICT DO UPDATE SQL (PostgreSQL)"
+      - "History INSERT trong cùng transaction (khi HistoryEnabled)"
+    acceptance:
+      - "Format: {SEQ:5} với counter 42 → '00042'"
+      - "Period: Yearly → '2026', Monthly → '2026-12', None → ''"
+      - "Guard: policy Guard(...) sinh WHERE clause trong SQL"
+      - "WriteState: policy WriteState(...) sinh JSON_MODIFY trong SQL"
+      - "Không có policy → INSERT ON CONFLICT thuần"
+      - "HistoryEnabled=true → BEGIN TRAN + INSERT ON CONFLICT + INSERT history + COMMIT"
+      - "HistoryEnabled=false → INSERT ON CONFLICT only (1 statement)"
+      - "`dotnet build` exit 0"
+    evident: "`dotnet build` output 0 error"
+    gate: none
+
+  - id: 04-api
+    name: "API controller + Host wiring + Swagger"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: todo
+    depends_on:
+      - 03-domain-logic
+    inputs:
+      - "docs/num/api.md (11 endpoint, 11 mã lỗi 975xx, 5 permission key)"
+      - "docs/num/sad.md §4.5 (API endpoints)"
+      - "Platform convention: BaseResponse<T>, ApiResponseWrapperMiddleware"
+    outputs:
+      - "NumberingTemplateController: POST/GET/GET{id}/PUT/PATCH toggle (5 endpoint)"
+      - "NumberingController: POST next / PUT counter / GET counter (3 endpoint)"
+      - "NumberingHistoryController: GET list / GET search / POST delete (3 endpoint)"
+      - "NumberingErrorCode: 97501..97511 implement IErrorCode"
+      - "Permission keys: Numbering.Template.View/Manage, Counter.Manage, History.View/Manage"
+      - "AddPlatformNumbering() + UseEntityFramework() + UseHttpApi() DI extension"
+      - "Sample Program.cs wiring"
+    acceptance:
+      - "11 endpoint hoạt động trên Swagger"
+      - "Response bọc BaseResponse<T>"
+      - "Lỗi nghiệp vụ trả 422 với code 975xx"
+      - "POST /next không yêu cầu permission Numbering (caller's business permission)"
+      - "`dotnet build` exit 0"
+      - "`dotnet run` → Swagger hiện NUM endpoints"
+    evident: "`dotnet build` output + Swagger screenshot"
+    gate: none
+
+  - id: 05-unit-test
+    name: "Unit test — format, period, guard, history, concurrency"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: todo
+    depends_on:
+      - 03-domain-logic
+    inputs:
+      - "docs/num/num-generate/tc.md (23 TC)"
+      - "docs/num/num-template/tc.md (17 TC)"
+      - "docs/num/num-history/tc.md (14 TC)"
+      - "docs/num/num-generate/ac.md, num-template/ac.md, num-history/ac.md"
+    outputs:
+      - "UnitTest/Numbering/ — test format, period, partition, guard, history, concurrency"
+    acceptance:
+      - "Mỗi AC có ≥ 1 test assertion"
+      - "Concurrency test: 10 request song song → 10 counter liên tiếp (NUM-TC-105)"
+      - "Guard pass + fail test (NUM-TC-116, NUM-TC-117)"
+      - "History ghi + không ghi + rollback khi guard fail (NUM-TC-201, 202, 204)"
+      - "`dotnet test` xanh (kể cả ArchitectureTests)"
+    evident: "`dotnet test` output (pass/fail count)"
+    gate: none
+
+  - id: 06-frontend
+    name: "Frontend module — template CRUD + history"
+    owner: frontend-developer
+    skill: minipower-frontend-crud-react
+    status: todo
+    depends_on:
+      - 04-api
+    inputs:
+      - "docs/num/api.md (11 endpoint)"
+      - "docs/num/num-template/fr.md (NUM-FR-001..007)"
+      - "docs/num/num-history/fr.md (NUM-FR-201..204)"
+      - "Prototype: design/_shared/prototype-app/src/pages/NumberingPrototypePage.tsx (approved)"
+      - "Convention: minipower-frontend-crud-react, minipower-frontend-form-react"
+    outputs:
+      - "modules/numbering/frontend/ — module NUM"
+      - "Template list page + create/edit form + detail + sequence table + set counter"
+      - "History list page + context search + soft delete"
+      - "API service nối 11 endpoint"
+      - "Route + navigation trong Sample web"
+    acceptance:
+      - "Màn hình template: list, create, edit, toggle, detail + chuỗi + set counter"
+      - "Màn hình history: list, filter status/date, search context, soft delete"
+      - "Lint + build xanh"
+      - "`npm run dev` hiện menu + màn hình NUM"
+    evident: "`npm run build` output 0 error + screenshot màn hình"
+    gate: none
+
+  - id: 07-autotest
+    name: "Autotest E2E — API test"
+    owner: quality-control
+    skill: minipower-test-strategy
+    status: todo
+    depends_on:
+      - 04-api
+    inputs:
+      - "docs/num/num-generate/tc.md (E2E layer TC)"
+      - "docs/num/num-template/tc.md (API layer TC)"
+      - "docs/num/num-history/tc.md (API layer TC)"
+      - "docs/num/api.md (11 endpoint)"
+      - "autotest/ framework hiện có"
+    outputs:
+      - "autotest/sample/application/numbering/ — workflow + spec"
+    acceptance:
+      - "API test chạy cho 11 endpoint"
+      - "Test template CRUD + toggle"
+      - "Test next + partition + reset"
+      - "Test history search + soft delete"
+    evident: "Test runner output (pass/fail count)"
+    gate: none
+
+  - id: 08-review-backend
+    name: "Review backend"
+    owner: backend-developer
+    skill: minipower-review-backend-developer-dotnet
+    status: todo
+    depends_on:
+      - 05-unit-test
+    inputs:
+      - "Diff bước 01–05"
+      - "docs/num/*/ac.md"
+      - "Convention: minipower-backend-convention-dotnet"
+    acceptance:
+      - "Không rủi ro production"
+      - "`dotnet test` xanh toàn bộ"
+      - "Architecture test: layer dependency đúng"
+    evident: "Finding list + verdict (PASS/BLOCK)"
+    gate: review
+
+  - id: 09-review-frontend
+    name: "Review frontend"
+    owner: frontend-developer
+    skill: minipower-review-frontend-developer-react
+    status: todo
+    depends_on:
+      - 06-frontend
+    inputs:
+      - "Diff bước 06"
+      - "docs/num/*/ac.md"
+      - "Convention: minipower-frontend-convention-react"
+    acceptance:
+      - "Không rủi ro, convention đúng"
+      - "Lint + build xanh"
+    evident: "Finding list + verdict (PASS/BLOCK)"
+    gate: review
+
+  - id: 10-verify-acceptance
+    name: "Verify acceptance — đối chiếu từng dòng"
+    owner: agent-chính
+    skill: minipower-router-selfcheck
+    status: todo
+    depends_on:
+      - 08-review-backend
+      - 09-review-frontend
+      - 07-autotest
+    inputs:
+      - "workflow.yaml — acceptance từng step"
+      - "Output thực tế từng step"
+    acceptance:
+      - "Mỗi step 01–09: mỗi dòng acceptance có kết quả ✅/❌"
+      - "Dòng ❌ → quay lại step sửa, không cho qua"
+      - "TC coverage: liệt kê TC pass/fail, TC chưa cover ghi doc-debt"
+    evident: "Bảng đối chiếu acceptance × step (mỗi dòng ✅/❌)"
+    gate: review
+
+  - id: 11-verify-evident-close
+    name: "Verify evident & close workflow"
+    owner: agent-chính
+    skill: minipower-router-selfcheck
+    status: todo
+    depends_on:
+      - 10-verify-acceptance
+    inputs:
+      - "workflows/WF-009-num-development/ — file NN-step-name.md"
+      - "Quy tắc evident theo loại việc"
+    acceptance:
+      - "Mỗi step 01–09 có file NN-step-name.md trong workflows/WF-009/"
+      - "Prototype step: có screenshot"
+      - "Unit test step: có `dotnet test` output (pass/fail count)"
+      - "Autotest step: có test runner output (pass/fail count)"
+      - "Code step: có `dotnet build` hoặc `npm run build` output"
+      - "Review step: có finding list + verdict"
+      - "Đủ tất cả → status: done. Thiếu → liệt kê, bổ sung trước khi đóng"
+    evident: "Checklist file evident × step → đủ mới done workflow"
+    gate: review

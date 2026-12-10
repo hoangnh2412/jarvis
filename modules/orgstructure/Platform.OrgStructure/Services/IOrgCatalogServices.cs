@@ -2,36 +2,6 @@ using Platform.OrgStructure.Models;
 
 namespace Platform.OrgStructure.Services;
 
-public sealed record OrgUnitTypeDescriptor(Guid Id, string Code, string Name, string Icon, int SortOrder);
-
-public sealed record OrgNamedCatalogDescriptor(Guid Id, string Code, string Name, int SortOrder);
-
-public interface IOrgUnitTypeService
-{
-    Task<IReadOnlyList<OrgUnitTypeDescriptor>> ListAsync(Guid orgId, CancellationToken cancellationToken);
-
-    Task<OrgUnitTypeDescriptor> CreateAsync(Guid orgId, string code, string name, string icon, CancellationToken cancellationToken);
-
-    Task<OrgUnitTypeDescriptor> UpdateAsync(Guid id, string code, string name, string icon, CancellationToken cancellationToken);
-
-    Task DeleteAsync(Guid id, CancellationToken cancellationToken);
-}
-
-public interface IJobGradeService
-{
-    Task<IReadOnlyList<OrgNamedCatalogDescriptor>> ListAsync(Guid orgId, CancellationToken cancellationToken);
-}
-
-public interface IJobPositionService
-{
-    Task<IReadOnlyList<OrgNamedCatalogDescriptor>> ListAsync(Guid orgId, CancellationToken cancellationToken);
-}
-
-public interface IJobTitleCatalogService
-{
-    Task<IReadOnlyList<JobTitleDescriptor>> ListAsync(Guid orgId, CancellationToken cancellationToken);
-}
-
 public interface ILegalEntityProfileService
 {
     Task<LegalEntityApiModel?> GetAsync(Guid id, CancellationToken cancellationToken);

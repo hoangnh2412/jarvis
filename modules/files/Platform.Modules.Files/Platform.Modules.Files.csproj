@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\frameworks\Platform.BlobStoring\Platform.BlobStoring.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.DDD.Domain.Shared\Platform.DDD.Domain.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>

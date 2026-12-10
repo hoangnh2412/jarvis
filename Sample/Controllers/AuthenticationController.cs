@@ -2,10 +2,9 @@ using System.Security.Claims;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using Platform.Authentication;
-using Platform.Authentication.Jwt;
 using Sample.Authentication;
+using Sample.Services;
 
 namespace Sample.Controllers;
 
@@ -18,7 +17,6 @@ namespace Sample.Controllers;
 public class AuthenticationController(
     SampleBearerLoginService bearerLogin,
     SampleLoginCatalogService loginCatalog,
-    IOptionsMonitor<AuthenticationJwtOption> jwtOptions,
     IPasswordPolicyValidator passwordPolicyValidator) : ControllerBase
 {
     /// <summary>Trạng thái principal hiện tại (không bắt buộc đăng nhập).</summary>
@@ -34,21 +32,8 @@ public class AuthenticationController(
     [ProducesResponseType(typeof(DevBearerTokenResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> IssueBearerToken([FromBody] BearerLoginRequest request, CancellationToken cancellationToken)
-    {
-        if (jwtOptions.Get(PlatformAuthenticationSchemes.Bearer).Source != AuthenticationCredentialSource.Storage)
-            return NotFound(new { message = "Bearer token endpoint requires Authentication:Schemes:Bearer:Profiles:*:Source=Storage." });
-
-        try
-        {
-            var result = await bearerLogin.LoginAsync(request, cancellationToken);
-            return result is null ? Unauthorized() : Ok(result);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-    }
+    public async Task<IActionResult> IssueBearerToken([FromBody] BearerLoginRequest request, CancellationToken cancellationToken) =>
+        Ok(await bearerLogin.LoginAsync(request, cancellationToken));
 
     /// <summary>Tenant đang có trên Master — ô chọn trước khi gửi <c>X-Tenant-Id</c>.</summary>
     [HttpGet("catalog/tenants")]
@@ -80,8 +65,7 @@ public class AuthenticationController(
         [FromBody] ValidatePasswordPolicyRequest request,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(request.Password))
-            return BadRequest(new { message = "Password is required." });
+        SampleRequestGuard.RequirePassword(request.Password);
 
         PasswordPolicyScope? scope = request.TenantId is { } tenantId
             ? new PasswordPolicyScope { TenantId = tenantId }

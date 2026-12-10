@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, notify } from '@platform/core'
+import { Button, getErrorMessage, notify } from '@platform/core'
 import { ArrowLeft } from 'lucide-react'
 import {
   createSystemUser,
@@ -51,9 +51,9 @@ export function UserFormPage({ mode, listPath, loadOrgUnits, saveUserOrgUnit, co
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { id } = useParams<{ id: string }>()
-  const rolesQuery = useQuery({ queryKey: identityQueryKeys.roles, queryFn: listSystemRoles })
+  const rolesQuery = useQuery({ queryKey: identityQueryKeys.roles(), queryFn: listSystemRoles })
   const userQuery = useQuery({
-    queryKey: [...identityQueryKeys.users, id],
+    queryKey: [...identityQueryKeys.users(), id],
     queryFn: () => getSystemUser(id ?? ''),
     enabled: mode === 'edit' && Boolean(id),
   })
@@ -84,7 +84,7 @@ export function UserFormPage({ mode, listPath, loadOrgUnits, saveUserOrgUnit, co
     },
     onError: notifyApiError,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.users })
+      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.users() })
       notify.success(mode === 'edit' ? 'Đã cập nhật người dùng.' : 'Đã thêm người dùng.')
       navigate(listPath)
     },
@@ -135,8 +135,16 @@ export function UserFormPage({ mode, listPath, loadOrgUnits, saveUserOrgUnit, co
           <p role="status" className="text-sm text-slate-500">Đang tải thông tin người dùng…</p>
         ) : missingUser ? (
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="m-0 text-base font-semibold">Không tìm thấy người dùng</h2>
-            <p className="mb-4 mt-2 text-sm text-slate-500">Tài khoản có thể đã bị xóa.</p>
+            {userQuery.isError ? (
+              <p role="alert" className="mb-4 mt-0 text-sm text-red-600">
+                {getErrorMessage(userQuery.error, 'Không tải được thông tin người dùng.')}
+              </p>
+            ) : (
+              <>
+                <h2 className="m-0 text-base font-semibold">Không tìm thấy người dùng</h2>
+                <p className="mb-4 mt-2 text-sm text-slate-500">Tài khoản có thể đã bị xóa.</p>
+              </>
+            )}
             <Button
               type="button"
               className={btnSecondaryClass}

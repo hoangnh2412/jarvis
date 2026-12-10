@@ -1,0 +1,45 @@
+/* Thứ tự layer: utilities Tailwind thắng theme PrimeReact. KHÔNG @import "tailwindcss" đầy đủ — preflight đè Aura. */
+@layer theme, base, primereact, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Tailwind bỏ qua node_modules khi tự quét ⇒ phải trỏ @source tới kit VÀ các module `file:` khác,
+   thiếu là UI trắng / mất class (các module ship source .tsx, không build dist). */
+@source "../node_modules/@platform/core/dist";
+@source "../node_modules/@platform/orgs/src";
+@source "../node_modules/@platform/orgstructure/src";
+@source "../node_modules/@platform/setting/src";
+@source "./";
+
+@import "@platform/core/theme.css";
+@import "@platform/core/styles.css";
+
+/* Project không import Tailwind preflight đầy đủ (tránh đè theme Aura) ⇒ tự set font ở đây —
+   thiếu dòng này trình duyệt rơi về font hệ thống mặc định (thường là serif), không phải Inter
+   mà kit đã nạp qua theme.css. Khớp đúng --font-sans của kit + cách Sample/clients/web đang làm. */
+:root {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #172033;
+  background: #f4f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+button {
+  font: inherit;
+}

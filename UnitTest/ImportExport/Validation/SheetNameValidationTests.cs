@@ -22,7 +22,7 @@ public class SheetNameValidationTests
             sheets: []);
 
         var ex = Assert.Throws<InvalidTemplateException>(act);
-        Assert.Equal(EngineMessages.SheetNameRequiredForExcel, ex.Message);
+        Assert.Equal(EngineMessages.SheetNameRequiredForExcel, ex.SystemMessage);
     }
 
     [Fact]

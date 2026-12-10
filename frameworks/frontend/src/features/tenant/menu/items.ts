@@ -11,6 +11,6 @@ export const tenantMenuItems: TenantMenuItem[] = [
   {
     path: TENANT_ROUTES.list,
     label: 'Tenant',
-    permission: TENANT_PERMISSIONS.tenantView,
+    permission: TENANT_PERMISSIONS.view,
   },
 ]

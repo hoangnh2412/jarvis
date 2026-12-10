@@ -4,25 +4,16 @@ export interface Configuration {
   env?: Record<string, string>;
 }
 
-const BASE_URL_KEYS = ['AUTOTEST_BASE_URL', 'BASE_URL', 'WEB_URL'] as const;
-
-function readBaseUrlFromEnv(): string {
-  for (const key of BASE_URL_KEYS) {
-    const value = process.env[key]?.trim();
-    if (value) {
-      return value;
-    }
-  }
-  return '';
-}
+/** Biến môi trường duy nhất cấp baseUrl — không có chuỗi biến thay nhau (BASE_URL, WEB_URL…). */
+export const BASE_URL_ENV = 'AUTOTEST_BASE_URL';
 
 /**
- * Nạp cấu hình: overrides > biến môi trường (AUTOTEST_BASE_URL, BASE_URL, WEB_URL) > mặc định rỗng.
- * Trước khi chạy suite production gọi {@link assertConfigurationReady}.
+ * Nạp cấu hình: `overrides` do code gọi truyền tường minh; không truyền thì đọc đúng một biến {@link BASE_URL_ENV}.
+ * Không có giá trị mặc định — thiếu thì {@link assertConfigurationReady} báo lỗi.
  */
 export function loadConfiguration(overrides?: Partial<Configuration>): Configuration {
   return {
-    baseUrl: overrides?.baseUrl ?? readBaseUrlFromEnv(),
+    baseUrl: overrides?.baseUrl ?? (process.env[BASE_URL_ENV] ?? '').trim(),
     auth: overrides?.auth ?? {},
     env: overrides?.env ?? {},
   };
@@ -30,8 +21,6 @@ export function loadConfiguration(overrides?: Partial<Configuration>): Configura
 
 export function assertConfigurationReady(config: Configuration): void {
   if (!config.baseUrl?.trim()) {
-    throw new Error(
-      `Thiếu baseUrl. Đặt một trong: ${BASE_URL_KEYS.join(', ')} hoặc truyền overrides.baseUrl.`,
-    );
+    throw new Error(`Thiếu baseUrl. Đặt ${BASE_URL_ENV} hoặc truyền overrides.baseUrl.`);
   }
 }

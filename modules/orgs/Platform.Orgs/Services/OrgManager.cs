@@ -1,47 +1,71 @@
+using Platform.Tenants;
 using Platform.DDD.Domain.Services;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Orgs.Abstractions;
 using Platform.Orgs.Abstractions.Events;
 using Platform.Orgs.Hooks;
 using Platform.Orgs.Models;
 using Platform.Orgs.Persistence;
+using Platform.Tenants.Services;
 
 namespace Platform.Orgs.Services;
 
 /// <summary>
 /// CRUD catalog theo ambient tenant. Cột chuẩn do manager ghi; host mở rộng qua <see cref="IOrgCatalogHooks{TOrg}"/>.
+/// Descriptor kèm mức khoá thật — đọc tenant qua <see cref="ITenantManager"/> (ADR 2026-11-19 realm-scope-lock D4).
 /// </summary>
 public sealed class OrgManager<TOrg, TTenant> : IOrgManager
     where TOrg : class, IOrgManagementEntity
     where TTenant : class, ICurrentTenantIdentity
 {
+    /// <summary>Chặn vòng cha-con hỏng dữ liệu khi đi ngược chuỗi.</summary>
+    private const int MaxDepth = 64;
+
     private readonly IOrgStore<TOrg> _store;
     private readonly ICurrentTenant<TTenant> _currentTenant;
     private readonly IOrgCatalogHooks<TOrg> _hooks;
     private readonly IOrgCatalogEventPublisher _eventPublisher;
     private readonly IOrgTenantVisibility _visibility;
+    private readonly OrgLockEvaluator<TOrg> _locks;
+    private readonly ITenantManager _tenants;
 
     public OrgManager(
         IOrgStore<TOrg> store,
         ICurrentTenant<TTenant> currentTenant,
         IOrgCatalogHooks<TOrg> hooks,
         IOrgCatalogEventPublisher eventPublisher,
-        IOrgTenantVisibility visibility)
+        IOrgTenantVisibility visibility,
+        ITenantManager tenants)
     {
         _store = store;
         _currentTenant = currentTenant;
         _hooks = hooks;
         _eventPublisher = eventPublisher;
         _visibility = visibility;
+        _locks = new OrgLockEvaluator<TOrg>(store, tenants);
+        _tenants = tenants;
     }
 
     public async Task<OrgDescriptor> CreateAsync(CreateOrgInput input, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(input);
-
         var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        return await CreateInTenantAsync(tenantId, input, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<OrgDescriptor> CreateInTenantAsync(
+        Guid tenantId,
+        CreateOrgInput input,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        EnsureTenantId(tenantId);
         var code = NormalizeCode(input.Code);
         var name = NormalizeRequired(input.Name, OrgCatalogLimits.NameMaxLength);
+
+        // Org lưu trên Master, không có FK tới tenant — kiểm tenant có trong catalog trước khi ghi (tránh org mồ côi).
+        _ = await _tenants.GetByIdAsync(tenantId, cancellationToken).ConfigureAwait(false)
+            ?? throw new NotFoundException(TenantErrorCode.NotFound);
 
         var entity = CreateEntity(Guid.NewGuid());
         ApplyStandardCreateFields(entity, tenantId, code, name, input.ParentId);
@@ -71,7 +95,7 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
             context.Succeeded = true;
             await _hooks.SuccessCreateAsync(context, cancellationToken).ConfigureAwait(false);
 
-            var descriptor = OrgDescriptorMapper.ToDescriptor(entity);
+            var descriptor = await _locks.DescribeAsync(entity, cancellationToken).ConfigureAwait(false);
             await _eventPublisher.PublishAsync(
                 new OrgCreatedEvent(tenantId, entity.Id, DateTimeOffset.UtcNow, descriptor),
                 cancellationToken).ConfigureAwait(false);
@@ -94,14 +118,27 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
         UpdateOrgInput input,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(input);
-
         var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        return await UpdateInTenantAsync(tenantId, id, input, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<OrgDescriptor> UpdateInTenantAsync(
+        Guid tenantId,
+        Guid id,
+        UpdateOrgInput input,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        EnsureTenantId(tenantId);
         var entity = await FindRequiredAsync(tenantId, id, cancellationToken).ConfigureAwait(false);
         var code = NormalizeCode(input.Code);
         var name = NormalizeRequired(input.Name, OrgCatalogLimits.NameMaxLength);
         var beforeCode = entity.Code;
         var beforeName = entity.Name;
+
+        // Mã Org không đổi sau khi tạo — nhất quán với Tenant (TenantManager.UpdateAsync BR-001).
+        if (!string.Equals(entity.Code, code, StringComparison.Ordinal))
+            throw new BadRequestException(OrgErrorCode.CodeImmutable);
 
         var context = new OrgCatalogUpdateHookContext<TOrg>
         {
@@ -127,13 +164,13 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
             context.Succeeded = true;
             await _hooks.SuccessUpdateAsync(context, cancellationToken).ConfigureAwait(false);
 
-            var descriptor = OrgDescriptorMapper.ToDescriptor(entity);
+            var descriptor = await _locks.DescribeAsync(entity, cancellationToken).ConfigureAwait(false);
             await _eventPublisher.PublishAsync(
                 new OrgUpdatedEvent(
                     tenantId,
                     entity.Id,
                     DateTimeOffset.UtcNow,
-                    Diff(beforeCode, beforeName, null, entity)),
+                    Diff(beforeCode, beforeName, entity)),
                 cancellationToken).ConfigureAwait(false);
             return descriptor;
         }
@@ -149,14 +186,27 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
         }
     }
 
-    public async Task<OrgDescriptor> SetActiveAsync(
+    public async Task<OrgDescriptor> SetLockAsync(
         Guid id,
-        bool isActive,
+        CatalogLockLevel level,
         CancellationToken cancellationToken = default)
     {
         var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        return await SetLockInTenantAsync(tenantId, id, level, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<OrgDescriptor> SetLockInTenantAsync(
+        Guid tenantId,
+        Guid id,
+        CatalogLockLevel level,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureTenantId(tenantId);
+        if (!CatalogLock.IsDefined(level))
+            throw new BadRequestException(OrgErrorCode.InvalidInput);
+
         var entity = await FindRequiredAsync(tenantId, id, cancellationToken).ConfigureAwait(false);
-        var beforeActive = entity.IsActive;
+        var beforeLevel = entity.LockLevel;
         var context = new OrgCatalogUpdateHookContext<TOrg>
         {
             TenantId = tenantId,
@@ -168,24 +218,25 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
         {
             await _hooks.ValidateUpdateAsync(context, cancellationToken).ConfigureAwait(false);
 
-            entity.IsActive = isActive;
+            entity.LockLevel = level;
             await _hooks.PrepareUpdateAsync(context, cancellationToken).ConfigureAwait(false);
             entity.TenantId = tenantId;
+            entity.LockLevel = level;
 
             await _store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
             context.Succeeded = true;
             await _hooks.SuccessUpdateAsync(context, cancellationToken).ConfigureAwait(false);
 
-            var descriptor = OrgDescriptorMapper.ToDescriptor(entity);
+            var descriptor = await _locks.DescribeAsync(entity, cancellationToken).ConfigureAwait(false);
             await _eventPublisher.PublishAsync(
                 new OrgUpdatedEvent(
                     tenantId,
                     entity.Id,
                     DateTimeOffset.UtcNow,
-                    beforeActive == entity.IsActive
+                    beforeLevel == entity.LockLevel
                         ? []
-                        : [new OrgFieldChange("IsActive", beforeActive.ToString(), entity.IsActive.ToString())]),
+                        : [new OrgFieldChange("LockLevel", beforeLevel.ToString(), entity.LockLevel.ToString())]),
                 cancellationToken).ConfigureAwait(false);
             return descriptor;
         }
@@ -204,16 +255,46 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
     public async Task<OrgDescriptor?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        return await GetByIdInTenantAsync(tenantId, id, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<OrgDescriptor?> GetByIdInTenantAsync(
+        Guid tenantId,
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureTenantId(tenantId);
         var entity = await _store.FindTrackedAsync(tenantId, id, cancellationToken).ConfigureAwait(false);
-        return entity is null ? null : OrgDescriptorMapper.ToDescriptor(entity);
+        return entity is null ? null : await _locks.DescribeAsync(entity, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<OrgDescriptor?> GetByCodeAsync(string code, CancellationToken cancellationToken = default)
     {
         var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        return await GetByCodeInTenantAsync(tenantId, code, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<OrgDescriptor?> GetByCodeInTenantAsync(
+        Guid tenantId,
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureTenantId(tenantId);
         var normalized = NormalizeCode(code);
         var entity = await _store.FindByCodeAsync(tenantId, normalized, cancellationToken).ConfigureAwait(false);
-        return entity is null ? null : OrgDescriptorMapper.ToDescriptor(entity);
+        return entity is null ? null : await _locks.DescribeAsync(entity, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<OrgDescriptor>> ListCatalogAsync(
+        ListOrgsQuery? query = null,
+        Guid? tenantId = null,
+        CancellationToken cancellationToken = default) =>
+        _locks.ListCatalogAsync(tenantId, query?.LockLevel, query?.Search, cancellationToken);
+
+    public async Task<OrgDescriptor?> GetCatalogByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var entity = await _store.FindAnyAsync(id, cancellationToken).ConfigureAwait(false);
+        return entity is null ? null : await _locks.DescribeAsync(entity, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<OrgDescriptor>> ListAsync(
@@ -222,18 +303,9 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
     {
         var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
         var visible = await _visibility.ListVisibleTenantIdsAsync(tenantId, cancellationToken).ConfigureAwait(false);
-        var merged = new List<OrgDescriptor>();
-        foreach (var visibleTenantId in visible.Distinct())
-        {
-            var entities = await _store.ListAsync(
-                visibleTenantId,
-                query?.IsActive,
-                query?.Search,
-                cancellationToken).ConfigureAwait(false);
-            merged.AddRange(entities.Select(OrgDescriptorMapper.ToDescriptor));
-        }
-
-        return merged;
+        return await _locks
+            .ListAsync(visible.Distinct().ToArray(), query?.LockLevel, query?.Search, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -243,35 +315,61 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
         throw new ConflictException(OrgErrorCode.HardDeleteDisabled);
     }
 
-    private static IReadOnlyList<OrgFieldChange> Diff(string beforeCode, string beforeName, bool? beforeActive, TOrg entity)
+    private static IReadOnlyList<OrgFieldChange> Diff(string beforeCode, string beforeName, TOrg entity)
     {
         var changes = new List<OrgFieldChange>();
         if (!string.Equals(beforeCode, entity.Code, StringComparison.Ordinal))
             changes.Add(new OrgFieldChange("Code", beforeCode, entity.Code));
         if (!string.Equals(beforeName, entity.Name, StringComparison.Ordinal))
             changes.Add(new OrgFieldChange("Name", beforeName, entity.Name));
-        if (beforeActive is not null && beforeActive != entity.IsActive)
-            changes.Add(new OrgFieldChange("IsActive", beforeActive.ToString(), entity.IsActive.ToString()));
         return changes;
     }
 
+    /// <summary>
+    /// Cha hợp lệ (cùng tenant, không vòng) và mức thật của cha — gộp tenant, org gốc … cha.
+    /// BR-008: không tạo Org dưới tenant đang khoá (ghi hoặc hẳn).
+    /// Org cha khoá đọc-ghi thì cũng không tạo con (ADR 2026-11-19 realm-scope-lock D4).
+    /// </summary>
     private async Task EnsureParentAsync(
         Guid tenantId,
         Guid orgId,
         Guid? parentId,
         CancellationToken cancellationToken)
     {
-        if (parentId is null)
-            return;
+        // BR-008: tenant đang khoá (ghi hoặc hẳn) → không tạo Org.
+        var tenantLevel = await _locks.TenantLevelAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        if (tenantLevel != CatalogLockLevel.None)
+            throw new ConflictException(OrgErrorCode.Inactive);
 
-        if (parentId == Guid.Empty || parentId == orgId)
-            throw new BadRequestException(OrgErrorCode.InvalidParent);
+        if (parentId is not null)
+        {
+            var isInvalid = parentId == Guid.Empty || parentId == orgId;
+            if (isInvalid)
+                throw new BadRequestException(OrgErrorCode.InvalidParent);
 
-        var cursor = parentId;
+            var chainLevel = await EnsureParentChainAsync(tenantId, orgId, parentId.Value, cancellationToken)
+                .ConfigureAwait(false);
+
+            // Org cha khoá đọc-ghi → không tạo con.
+            if (chainLevel == CatalogLockLevel.ReadWrite)
+                throw new ConflictException(OrgErrorCode.Inactive);
+        }
+    }
+
+    /// <summary>Đi ngược chuỗi org cha; trả mức cao nhất trên chuỗi.</summary>
+    private async Task<CatalogLockLevel> EnsureParentChainAsync(
+        Guid tenantId,
+        Guid orgId,
+        Guid parentId,
+        CancellationToken cancellationToken)
+    {
+        var level = CatalogLockLevel.None;
+        Guid? cursor = parentId;
         var guard = 0;
         while (cursor is Guid currentParentId)
         {
-            if (currentParentId == orgId || ++guard > 64)
+            var isCycle = currentParentId == orgId || ++guard > MaxDepth;
+            if (isCycle)
                 throw new BadRequestException(OrgErrorCode.InvalidParent);
 
             var parent = await _store.FindTrackedAsync(tenantId, currentParentId, cancellationToken)
@@ -282,11 +380,11 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
             if (parent.TenantId != tenantId)
                 throw new BadRequestException(OrgErrorCode.InvalidParent);
 
-            if (!parent.IsActive)
-                throw new ConflictException(OrgErrorCode.Inactive);
-
+            level = CatalogLock.Max(level, parent.LockLevel);
             cursor = parent.ParentId;
         }
+
+        return level;
     }
 
     private static TOrg CreateEntity(Guid id)
@@ -301,7 +399,7 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
         entity.TenantId = tenantId;
         entity.Code = code;
         entity.Name = name;
-        entity.IsActive = true;
+        entity.LockLevel = CatalogLockLevel.None;
         entity.ParentId = parentId;
     }
 
@@ -328,6 +426,12 @@ public sealed class OrgManager<TOrg, TTenant> : IOrgManager
             throw new BadRequestException(OrgErrorCode.TenantRequired);
 
         return tenantId.Value;
+    }
+
+    private static void EnsureTenantId(Guid tenantId)
+    {
+        if (tenantId == Guid.Empty)
+            throw new BadRequestException(OrgErrorCode.TenantRequired);
     }
 
     private static string NormalizeCode(string? value)

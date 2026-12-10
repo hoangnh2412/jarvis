@@ -1,9 +1,12 @@
-using System.Data.Common;
+using Platform.Tenants.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Asp.Versioning;
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
 using Platform.ORM.Dapper;
 using Sample.Entities;
+using Sample.Services;
+using Platform.Authentication.Realms;
 
 namespace Sample.Controllers;
 
@@ -11,14 +14,16 @@ namespace Sample.Controllers;
 /// Sample CRUD against Master <c>Tenant</c> via <c>Platform.ORM.Dapper</c> (<see cref="ISqlConnectionFactory"/>).
 /// </summary>
 [ApiController]
-[Route("api/v{version:apiVersion}/orm/dapper/tenants")]
+// Demo ORM thao tác bảng tenant trên Master ⇒ chỉ site Platform (ADR 2026-11-19 realm-scope-lock D1, D3).
+[Route("api/v{version:apiVersion}/platform/demo/orm/dapper/tenants")]
+[Authorize(Policy = PlatformTenantPermissions.Manage)]
 [ApiVersion("1.0")]
-public class DapperController(ISqlConnectionFactory connections) : ControllerBase
+public class DapperController(ISqlConnectionFactory connections) : PlatformApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> ListAsync(CancellationToken cancellationToken)
     {
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await connections.OpenDbConnectionAsync(cancellationToken).ConfigureAwait(false);
         var items = await connection.QueryAsync<Tenant>(new CommandDefinition(
             """
             SELECT "Id", "ConnectionString"
@@ -33,7 +38,7 @@ public class DapperController(ISqlConnectionFactory connections) : ControllerBas
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await connections.OpenDbConnectionAsync(cancellationToken).ConfigureAwait(false);
         var item = await connection.QuerySingleOrDefaultAsync<Tenant>(new CommandDefinition(
             """
             SELECT "Id", "ConnectionString"
@@ -43,7 +48,7 @@ public class DapperController(ISqlConnectionFactory connections) : ControllerBas
             new { Id = id },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        return item is null ? NotFound() : Ok(item);
+        return Ok(SampleRequestGuard.RequireFound(item));
     }
 
     [HttpPost]
@@ -51,16 +56,13 @@ public class DapperController(ISqlConnectionFactory connections) : ControllerBas
         [FromBody] TenantWriteRequest request,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.ConnectionString))
-            return BadRequest("ConnectionString is required.");
-
         var tenant = new Tenant
         {
             Id = request.Id ?? Guid.NewGuid(),
-            ConnectionString = request.ConnectionString.Trim()
+            ConnectionString = SampleRequestGuard.RequireConnectionString(request.ConnectionString)
         };
 
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await connections.OpenDbConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(
             """
             INSERT INTO "Tenant" ("Id", "ConnectionString")
@@ -78,29 +80,27 @@ public class DapperController(ISqlConnectionFactory connections) : ControllerBas
         [FromBody] TenantWriteRequest request,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.ConnectionString))
-            return BadRequest("ConnectionString is required.");
+        var connectionString = SampleRequestGuard.RequireConnectionString(request.ConnectionString);
 
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await connections.OpenDbConnectionAsync(cancellationToken).ConfigureAwait(false);
         var affected = await connection.ExecuteAsync(new CommandDefinition(
             """
             UPDATE "Tenant"
             SET "ConnectionString" = @ConnectionString
             WHERE "Id" = @Id
             """,
-            new { Id = id, ConnectionString = request.ConnectionString.Trim() },
+            new { Id = id, ConnectionString = connectionString },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        if (affected == 0)
-            return NotFound();
+        SampleRequestGuard.RequireAffected(affected);
 
-        return Ok(new Tenant { Id = id, ConnectionString = request.ConnectionString.Trim() });
+        return Ok(new Tenant { Id = id, ConnectionString = connectionString });
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await connections.OpenDbConnectionAsync(cancellationToken).ConfigureAwait(false);
         var affected = await connection.ExecuteAsync(new CommandDefinition(
             """
             DELETE FROM "Tenant"
@@ -109,15 +109,8 @@ public class DapperController(ISqlConnectionFactory connections) : ControllerBas
             new { Id = id },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        return affected == 0 ? NotFound() : NoContent();
-    }
-
-    private async Task<DbConnection> OpenAsync(CancellationToken cancellationToken)
-    {
-        var connection = await connections.OpenAsync(cancellationToken).ConfigureAwait(false);
-        return connection as DbConnection
-            ?? throw new InvalidOperationException(
-                "ISqlConnectionFactory must return a DbConnection for async disposal.");
+        SampleRequestGuard.RequireAffected(affected);
+        return NoContent();
     }
 }
 

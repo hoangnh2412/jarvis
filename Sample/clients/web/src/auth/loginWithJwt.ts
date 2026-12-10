@@ -1,4 +1,4 @@
-import type { LoginResult } from '@platform/core'
+import { fetchOrThrow, type LoginResult } from '@platform/core'
 
 type TokenPayload = {
   accessToken?: string
@@ -9,9 +9,6 @@ type TokenPayload = {
 
 type TokenBody = TokenPayload & {
   data?: TokenPayload
-  message?: string
-  title?: string
-  error?: { message?: string; systemMessage?: string }
 }
 
 function readTokens(body: TokenBody | null) {
@@ -23,43 +20,32 @@ function readTokens(body: TokenBody | null) {
 }
 
 /**
- * Đăng nhập app: `POST /api/v1/app/account/login`.
- * Trường form `email` là username.
+ * Đăng nhập App: `POST /api/v1/app/account/login`.
+ * Tenant gửi qua header `X-Tenant-Id`, org qua `X-Org-Id` (Guid); body chỉ `userName`, `password`
+ * (ADR realm-scope-lock D2). Trường form `email` là username.
  */
 export async function loginWithJwt(payload: {
   email: string
   password: string
-  tenantCode: string
-  orgCode: string
   tenantId: string
   orgId: string
 }): Promise<LoginResult> {
-  const response = await fetch('/api/v1/app/account/login', {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const tenantId = payload.tenantId.trim()
+  const orgId = payload.orgId.trim()
+  if (tenantId) headers['X-Tenant-Id'] = tenantId
+  if (orgId) headers['X-Org-Id'] = orgId
+
+  const response = await fetchOrThrow('/api/v1/app/account/login', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Tenant-Id': payload.tenantId,
-      'X-Org-Id': payload.orgId,
-    },
+    headers,
     body: JSON.stringify({
       userName: payload.email.trim(),
       password: payload.password,
-      tenantCode: payload.tenantCode.trim(),
-      orgCode: payload.orgCode.trim(),
     }),
   })
 
   const body = (await response.json().catch(() => null)) as TokenBody | null
-  if (!response.ok) {
-    throw new Error(
-      body?.error?.message ||
-        body?.message ||
-        body?.title ||
-        (response.status === 401
-          ? 'Sai tên đăng nhập hoặc mật khẩu.'
-          : 'Đăng nhập thất bại.'),
-    )
-  }
 
   const tokens = readTokens(body)
   if (!tokens.accessToken || !tokens.refreshToken) {

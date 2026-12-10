@@ -1,4 +1,5 @@
 using Platform.DDD.Domain.Entities;
+using Platform.DDD.Domain.Shared.Enums;
 
 namespace Platform.Tenants;
 
@@ -11,5 +12,6 @@ public interface ITenantCatalogEntity : ITenantManagementEntity
 
     string Name { get; set; }
 
-    bool IsActive { get; set; }
+    /// <summary>Mức khoá riêng (ADR 2026-11-19 realm-scope-lock D4). Không xoá tenant — khoá thay cho vô hiệu hoá.</summary>
+    CatalogLockLevel LockLevel { get; set; }
 }

@@ -16,9 +16,9 @@ public class UserV1422ResponseExampleProvider : IExamplesProvider<BaseResponse>
             SpanId = "00f067aa0ba902b7",
             TraceParent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
             Timestamp = new DateTime(2026, 5, 10, 14, 30, 0, DateTimeKind.Utc),
-            Code = "Sample:99102",
+            Code = "Sample:10002",
             Error = new BaseResponseError(
-                message: "The data you edited has been changed by another user. Please refresh and try again.",
+                message: "Demo: bản ghi đã bị thay đổi bởi request khác (stale write / concurrent update).",
                 systemMessage: "RowVersion: expected 3, actual 5")
         };
 }

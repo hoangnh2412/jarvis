@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Platform.Authorization.EntityFramework.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -87,7 +87,7 @@ public sealed class RealmUserOperations(
         User user,
         Guid unitId,
         string unitType,
-        string? legalEntityId,
+        string? businessProfileId,
         string path,
         Guid positionId,
         CancellationToken cancellationToken = default)
@@ -102,7 +102,7 @@ public sealed class RealmUserOperations(
             await ReplaceClaimAsync(appIdentity, user.Id, "OrganizationalUnitId", unitId.ToString(), cancellationToken)
                 .ConfigureAwait(false);
             await ReplaceClaimAsync(appIdentity, user.Id, "UnitType", unitType, cancellationToken).ConfigureAwait(false);
-            await ReplaceClaimAsync(appIdentity, user.Id, "LegalEntityId", legalEntityId, cancellationToken)
+            await ReplaceClaimAsync(appIdentity, user.Id, "BusinessProfileId", businessProfileId, cancellationToken)
                 .ConfigureAwait(false);
             await ReplaceClaimAsync(appIdentity, user.Id, "OrganizationalUnitPath", path, cancellationToken)
                 .ConfigureAwait(false);
@@ -120,7 +120,7 @@ public sealed class RealmUserOperations(
         await platformUsers.UpdateAsync(user).ConfigureAwait(false);
         await ReplaceClaimAsync(platformUsers, user, "OrganizationalUnitId", unitId.ToString()).ConfigureAwait(false);
         await ReplaceClaimAsync(platformUsers, user, "UnitType", unitType).ConfigureAwait(false);
-        await ReplaceClaimAsync(platformUsers, user, "LegalEntityId", legalEntityId).ConfigureAwait(false);
+        await ReplaceClaimAsync(platformUsers, user, "BusinessProfileId", businessProfileId).ConfigureAwait(false);
         await ReplaceClaimAsync(platformUsers, user, "OrganizationalUnitPath", path).ConfigureAwait(false);
         await ReplaceClaimAsync(
                 platformUsers,
@@ -143,7 +143,7 @@ public sealed class RealmUserOperations(
             await ReplaceClaimAsync(appIdentity, user.Id, "OrganizationalUnitId", null, cancellationToken)
                 .ConfigureAwait(false);
             await ReplaceClaimAsync(appIdentity, user.Id, "UnitType", null, cancellationToken).ConfigureAwait(false);
-            await ReplaceClaimAsync(appIdentity, user.Id, "LegalEntityId", null, cancellationToken)
+            await ReplaceClaimAsync(appIdentity, user.Id, "BusinessProfileId", null, cancellationToken)
                 .ConfigureAwait(false);
             await ReplaceClaimAsync(appIdentity, user.Id, "OrganizationalUnitPath", null, cancellationToken)
                 .ConfigureAwait(false);
@@ -155,7 +155,7 @@ public sealed class RealmUserOperations(
         await platformUsers.UpdateAsync(user).ConfigureAwait(false);
         await ReplaceClaimAsync(platformUsers, user, "OrganizationalUnitId", null).ConfigureAwait(false);
         await ReplaceClaimAsync(platformUsers, user, "UnitType", null).ConfigureAwait(false);
-        await ReplaceClaimAsync(platformUsers, user, "LegalEntityId", null).ConfigureAwait(false);
+        await ReplaceClaimAsync(platformUsers, user, "BusinessProfileId", null).ConfigureAwait(false);
         await ReplaceClaimAsync(platformUsers, user, "OrganizationalUnitPath", null).ConfigureAwait(false);
         await ReplaceClaimAsync(platformUsers, user, "PositionId", null).ConfigureAwait(false);
     }

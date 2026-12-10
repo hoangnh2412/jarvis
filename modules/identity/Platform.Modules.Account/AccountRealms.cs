@@ -1,9 +1,11 @@
+using Platform.Authentication;
+
 namespace Platform.Modules.Account;
 
-/// <summary>Realm trong claim <c>realm</c> của token: tầng App (tenant/org) hay tầng Platform (root).</summary>
+/// <summary>Alias module Account — giá trị SSOT nằm ở <see cref="AccessTokenRealm"/>.</summary>
 public static class AccountRealms
 {
-    public const string App = "app";
+    public const string App = AccessTokenRealm.App;
 
-    public const string Platform = "platform";
+    public const string Platform = AccessTokenRealm.Platform;
 }

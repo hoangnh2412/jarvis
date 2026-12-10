@@ -27,6 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Platform.Modules.Files\Platform.Modules.Files.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Authentication\Platform.Authentication.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.BlobStoring\Platform.BlobStoring.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.BlobStoring.SharePoint\Platform.BlobStoring.SharePoint.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.BlobStoring.Synology\Platform.BlobStoring.Synology.csproj" />

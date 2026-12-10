@@ -1,17 +1,26 @@
 using Microsoft.AspNetCore.Identity;
+using Platform.Catalog;
+using Platform.Catalog.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 using Platform.Authorization.EntityFramework.Persistence;
 using Platform.Modules.Setting.EntityFramework.Entities;
 using Platform.Modules.Setting.EntityFramework.Extensions;
+using Platform.Orgs.EntityFramework.Extensions;
 using Sample.Entities;
 
 namespace Sample.Persistence;
 
 public class SampleMasterDbContext(
     DbContextOptions<SampleMasterDbContext> options)
-    : IdentityDbContextBase(options)
+    : IdentityDbContextBase(options), ICatalogDbContext
 {
+    public DbSet<CatalogGroupEntity> CatalogGroups => Set<CatalogGroupEntity>();
+
+    public DbSet<CatalogItemEntity> CatalogItems => Set<CatalogItemEntity>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
+
+    /// <summary>Catalog Org trên Master — ADR 2026-11-19 realm-scope-lock D3.</summary>
+    public DbSet<Sample.Entities.Org> Organizations => Set<Sample.Entities.Org>();
 
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<AppUser> AppUsers => Set<AppUser>();
@@ -22,9 +31,12 @@ public class SampleMasterDbContext(
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyPlatformCatalog();
 
         modelBuilder.ApplyConfiguration(new TenantEntityConfiguration());
         modelBuilder.Entity<Tenant>().ToTable("tenant");
+        modelBuilder.ApplyPlatformOrgCatalog<Sample.Entities.Org>();
+        modelBuilder.ApplyConfiguration(new OrgEntityConfiguration());
         modelBuilder.ConfigureSetting(options => options.TableName = "setting");
         modelBuilder.Entity<AppUser>().ToTable("app-users");
         modelBuilder.Entity<OnboardingStep>().ToTable("onboarding-steps");

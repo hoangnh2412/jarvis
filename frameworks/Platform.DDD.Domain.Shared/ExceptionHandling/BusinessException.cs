@@ -38,6 +38,19 @@ public class BusinessException : Exception
         SystemMessage = systemMessage;
     }
 
+    /// <summary>Câu người dùng = <c>Description</c> của <paramref name="code"/> điền <paramref name="messageArgs"/> vào <c>{0}</c>, <c>{1}</c>…</summary>
+    public BusinessException(
+        string code,
+        ErrorMessageArgs messageArgs,
+        string? systemMessage = null,
+        Exception? innerException = null)
+        : base(ErrorCodeHelper.GetMessage(code, messageArgs), innerException)
+    {
+        HResult = int.Parse(code);
+        Code = code;
+        SystemMessage = systemMessage;
+    }
+
     public BusinessException(
         string code,
         object content,

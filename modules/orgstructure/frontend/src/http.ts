@@ -17,48 +17,6 @@ function unwrapApiBody<T>(body: unknown): T {
   return body as T
 }
 
-function toApiError(error: unknown): Error {
-  const payload = error as {
-    status?: number
-    code?: unknown
-    response?: { status?: number; data?: { code?: unknown; message?: unknown; error?: { code?: unknown; message?: unknown } } }
-    error?: { code?: unknown; message?: unknown; systemMessage?: unknown }
-    message?: unknown
-    Message?: unknown
-  }
-  const body = payload?.response?.data as
-    | { code?: unknown; error?: { code?: unknown; message?: unknown; systemMessage?: unknown } }
-    | undefined
-  const status = payload?.response?.status ?? payload?.status
-  const message =
-    body?.error?.message
-    ?? payload?.response?.data?.message
-    ?? payload?.error?.message
-    ?? payload?.message
-    ?? payload?.Message
-  const systemMessage = body?.error?.systemMessage ?? payload?.error?.systemMessage
-  let text =
-    typeof message === 'string' && message.trim()
-      ? message
-      : 'Có lỗi xảy ra khi gọi API.'
-
-  if (text === 'Network Error' || text === 'Failed to fetch') {
-    text = 'Không kết nối được API.'
-  } else if (status === 403) {
-    text = `${text} (403 — thiếu quyền hoặc không phải user root nền tảng.)`
-  }
-
-  const err = new Error(text) as Error & { status?: number; code?: string; systemMessage?: string }
-  if (typeof status === 'number') err.status = status
-  const nestedCode = body?.error?.code ?? payload?.error?.code
-  const rawCode = body?.code ?? nestedCode ?? payload?.code
-  if (typeof rawCode === 'string' && rawCode.trim()) err.code = rawCode.trim()
-  if (typeof systemMessage === 'string' && systemMessage.trim()) {
-    err.systemMessage = systemMessage.trim()
-  }
-  return err
-}
-
 export function getAccessToken(): string | null {
   return localStorage.getItem(getOrgStructureConfig().tokenStorageKey)
 }
@@ -79,22 +37,18 @@ export async function orgRequest<T = unknown>(
   const scopeHeaders = options?.scopeHeadersOverride
     ?? (attachScope ? config.getScopeHeaders?.() ?? {} : {})
 
-  try {
-    const response = (await platformHttp.request({
-      method,
-      url,
-      data,
-      params: options?.params,
-      headers: {
-        ...scopeHeaders,
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-        ...options?.headers,
-      },
-    })) as { data: unknown }
-    return unwrapApiBody<T>(response.data)
-  } catch (error) {
-    throw toApiError(error)
-  }
+  const response = (await platformHttp.request({
+    method,
+    url,
+    data,
+    params: options?.params,
+    headers: {
+      ...scopeHeaders,
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...options?.headers,
+    },
+  })) as { data: unknown }
+  return unwrapApiBody<T>(response.data)
 }
 
 export const orgHttp = {

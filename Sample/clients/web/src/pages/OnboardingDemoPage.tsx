@@ -18,7 +18,7 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react'
-import { notify } from '@platform/core'
+import { getErrorMessage, notify, fetchOrThrow } from '@platform/core'
 import { getAccessToken } from '../auth'
 import { getWorkflowPreviewUrl } from '../constants'
 
@@ -166,22 +166,17 @@ export function OnboardingDemoPage() {
 
   const fetchSteps = useCallback(async () => {
     try {
-      const token = getAccessToken()
+      const token = getAccessToken('app')
       const headers: Record<string, string> = {}
       if (token) {
         headers['Authorization'] = `Bearer ${token}`
       }
-      const response = await fetch('/api/v1/onboarding/steps', { headers })
-      if (!response.ok) {
-        throw new Error('Không thể tải danh sách bước Onboarding.')
-      }
+      const response = await fetchOrThrow('/api/v1/onboarding/steps', { headers })
       const json: unknown = await response.json()
       const data = extractArrayData<OnboardingStep>(json)
       setSteps(data)
     } catch (err) {
-      notify.error(
-        err instanceof Error ? err.message : 'Có lỗi khi tải dữ liệu.',
-      )
+      notify.error(getErrorMessage(err, 'Có lỗi khi tải dữ liệu.'))
     } finally {
       setLoading(false)
     }
@@ -210,26 +205,21 @@ export function OnboardingDemoPage() {
   const handleExecute = async (step: OnboardingStep) => {
     setExecutingId(step.id)
     try {
-      const token = getAccessToken()
+      const token = getAccessToken('app')
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       }
       if (token) {
         headers['Authorization'] = `Bearer ${token}`
       }
-      const response = await fetch(`/api/v1/onboarding/steps/${step.id}/execute`, {
+      await fetchOrThrow(`/api/v1/onboarding/steps/${step.id}/execute`, {
         method: 'POST',
         headers,
       })
-      if (!response.ok) {
-        throw new Error('Thực thi bước thất bại.')
-      }
       notify.success(`Đã hoàn thành bước: ${step.title}`)
       await fetchSteps()
     } catch (err) {
-      notify.error(
-        err instanceof Error ? err.message : 'Lỗi trong quá trình thực thi.',
-      )
+      notify.error(getErrorMessage(err, 'Lỗi trong quá trình thực thi.'))
     } finally {
       setExecutingId(null)
     }
@@ -238,26 +228,21 @@ export function OnboardingDemoPage() {
   const handleReset = async () => {
     setResetting(true)
     try {
-      const token = getAccessToken()
+      const token = getAccessToken('app')
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       }
       if (token) {
         headers['Authorization'] = `Bearer ${token}`
       }
-      const response = await fetch('/api/v1/onboarding/reset', {
+      await fetchOrThrow('/api/v1/onboarding/reset', {
         method: 'POST',
         headers,
       })
-      if (!response.ok) {
-        throw new Error('Đặt lại quy trình thất bại.')
-      }
       notify.success('Đã đặt lại quy trình Onboarding về ban đầu.')
       await fetchSteps()
     } catch (err) {
-      notify.error(
-        err instanceof Error ? err.message : 'Lỗi khi đặt lại quy trình.',
-      )
+      notify.error(getErrorMessage(err, 'Lỗi khi đặt lại quy trình.'))
     } finally {
       setResetting(false)
     }

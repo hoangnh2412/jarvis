@@ -1,0 +1,157 @@
+id: WF-001
+type: feature
+title: "AppOrgController CRUD + Frontend + Autotest (API + UI E2E) cho ORG-AC-026..034"
+module: ORG
+feature: org-provisioning, org-editing, org-locking
+status: done
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-11-30T21:52:56+07:00
+    content: "Duyệt kế hoạch WF-001 v1: 9 bước (BE+FE+QC+review), phạm vi ORG-AC-026..034"
+    source: chat
+  - approved_by: hoangnh
+    approved_at: 2026-12-01T08:14:00+07:00
+    content: "Duyệt kế hoạch WF-001 v2: +4 bước (10-13) — mount route /app/orgs + menu, autotest E2E UI smoke, 2 review tương ứng"
+    source: chat
+  - approved_by: hoangnh
+    approved_at: 2026-12-01T08:28:25+07:00
+    content: "Duyệt kế hoạch WF-001 v3: tối ưu lại 13 bước (v2) thành 6 bước — gộp mỗi vai một bước develop (01 BE, 02 FE gồm cả mount route App, 03 QC gồm cả autotest client/spec/E2E UI), review mỗi vai một bước, chạy đúng MỘT lần ở cuối (không lặp vòng)."
+    source: chat
+
+steps:
+  - id: 01-develop-backend
+    name: develop-backend
+    owner: backend-developer
+    skill: minipower-backend-orgs-dotnet
+    inputs:
+      - "docs/org/org-provisioning/ac.md: ORG-AC-026..028, 034 [OK]"
+      - "docs/org/org-editing/ac.md: ORG-AC-029, 030 [OK]"
+      - "docs/org/org-locking/ac.md: ORG-AC-031..033 [OK]"
+      - "modules/tenants/Platform.Tenants.Api/Controllers/AppTenantController.cs (mẫu pattern)"
+      - "modules/orgs/Platform.Orgs/Services/IOrgManager.cs (đủ method)"
+    acceptance:
+      - "AppOrgController.cs có 3 endpoint mới: POST /app/orgs, PUT /app/orgs/{id}, PATCH /app/orgs/{id}/lock, dùng ambient tenant (scope check implicit qua IOrgManager)"
+      - "RealmControllerArchitectureTests: App_catalog_controllers_have_no_delete thay cho _are_read_only (AppOrgController + AppTenantController không có DELETE verb)"
+      - "OrgErrorCode.CodeImmutable (98309) + guard trong OrgManager.UpdateInTenantAsync (mã Org bất biến, nhất quán Tenant BR-001)"
+      - "UnitTest/Org/AppOrgControllerTests.cs: 12 test, mỗi test trỏ AC/BR bằng DisplayName"
+      - "UnitTest/Org/OrgManagerTests.cs: +1 test Update_DifferentCode_RejectsAsImmutable"
+      - "`dotnet build` exit 0; `dotnet test --filter Org` 126/126; `dotnet test --filter RealmControllerArchitectureTests` 16/16"
+    gate: none
+    status: done
+
+  - id: 02-develop-frontend
+    name: develop-frontend
+    owner: frontend-developer
+    skill: minipower-frontend-api-react
+    inputs:
+      - "01-develop-backend: 3 endpoint App contract (POST/PUT/PATCH /app/orgs)"
+      - "modules/orgs/frontend/src/features/org/services/org.ts (service hiện tại, chỉ Platform)"
+      - "Sample/clients/web/src/routing/sampleShellRoutes.tsx, shellPaths.ts, buildShellNav.ts (mẫu route/menu Platform)"
+    acceptance:
+      - "org.ts: callCreateOrgApp/callUpdateOrgApp/callSetOrgLockApp (POST/PUT/PATCH /app/orgs), không gửi tenantId (ambient JWT)"
+      - "types/index.ts: CreateOrgAppPayload (không tenantId); callback prop tách createApp riêng (không ép kiểu as)"
+      - "OrgListPage: canWrite = canManage (không còn gate bởi platformCatalog); surface='app' route đúng hàm App; dropdown Org cha hiện cho cả hai surface; codeReadOnly khi sửa (mã Org bất biến, khớp 01)"
+      - "OrgForm: thêm id ổn định (org-code, org-name, org-admin-username) cho test E2E; disabled khi codeReadOnly"
+      - "Sample host: mount <OrgListPage canManage /> tại /app/orgs (renderAppShellRoutes) + appSystemPaths.orgs (shellPaths.ts) + menu \"Organization\" trong buildAppMainNav (nhóm Hệ thống)"
+      - "`cd modules/orgs/frontend; npx tsc --noEmit` exit 0; `cd Sample/clients/web; npx tsc --noEmit` exit 0"
+    gate: none
+    status: done
+
+  - id: 03-develop-autotest
+    name: develop-autotest
+    owner: quality-control
+    skill: minipower-test-strategy
+    inputs:
+      - "01-develop-backend: 3 endpoint contract"
+      - "02-develop-frontend: route /app/orgs + menu đã mount"
+      - "autotest/sample/integrations/sample/platform-orgs-api.client.ts, ui/pages/TenantListPage.ts, tests/ui/two-sites.spec.ts (mẫu)"
+    acceptance:
+      - "app-orgs-api.client.ts: create/createRaw/update/updateRaw/setLock/setLockRaw, đều nhận headers tuỳ chọn (test được scope ngoài nhánh)"
+      - "error-codes.ts: OrgErrorCode đủ mã (thêm Inactive/HardDeleteDisabled/InvalidParent/CodeImmutable 98309)"
+      - "tests/api/app-org-admin.spec.ts: 11 case trỏ AC-026..034 1:1, fixture tenant B + Org thật (không chỉ GUID lạ) cho case cross-tenant, assert mã lỗi cụ thể (không chỉ status >= 400), AC-034 skip có lý do rõ (doc-debt #10)"
+      - "SampleBrowserDriver: +clickRoleWithin (scope dialog/row), +rowContainsText — mở rộng port sample, không sửa core"
+      - "ui/pages/AppOrgListPage.ts + tests/ui/app-org-admin.spec.ts: smoke E2E thật qua browser — tạo → sửa tên (mã bất biến) → khoá ghi → mở khoá, assert đúng dòng (không chỉ text đâu đó trên trang)"
+      - "`cd autotest; npx tsc --noEmit` exit 0"
+    gate: none
+    status: done
+
+  - id: 04-review-backend
+    name: review-backend
+    owner: backend-developer
+    skill: minipower-review-backend-developer-dotnet
+    inputs:
+      - "01-develop-backend: done"
+    acceptance:
+      - "0 góp ý phải sửa"
+    gate: review
+    status: done
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-11-30T23:45:00+07:00
+        content: "Review BE đạt sau 1 vòng sửa (Code immutable + đồng bộ mã lỗi autotest). 0 góp ý phải sửa còn lại."
+        source: chat
+
+  - id: 05-review-frontend
+    name: review-frontend
+    owner: frontend-developer
+    skill: minipower-review-frontend-developer-react
+    inputs:
+      - "02-develop-frontend: done"
+    acceptance:
+      - "0 góp ý phải sửa"
+    gate: review
+    status: done
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-12-01T08:31:37+07:00
+        content: "Review FE cuối (một lần): 0 góp ý phải sửa — route /app/orgs, menu, codeReadOnly, id input đều đúng."
+        source: chat
+
+  - id: 06-review-quality-control
+    name: review-quality-control
+    owner: quality-control
+    skill: minipower-review-quality-control
+    inputs:
+      - "03-develop-autotest: done"
+    acceptance:
+      - "0 góp ý phải sửa"
+    gate: review
+    status: done
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-12-01T08:37:29+07:00
+        content: "Review QC cuối (một lần): phát hiện 1 phải sửa (rowActionsTrigger sai — route thật qua AdminList \"Thao tác dòng\", không phải OrgTable \"Thao tác\"), đã sửa + xác nhận lại đạt. 0 góp ý phải sửa còn lại."
+        source: chat
+
+runs:
+  - step: 01-develop-backend
+    role: backend-developer
+    at: 2026-11-30T14:52:56Z
+  - step: 02-develop-frontend
+    role: frontend-developer
+    at: 2026-11-30T15:10:00Z
+  - step: 03-develop-autotest
+    role: quality-control
+    at: 2026-11-30T15:22:00Z
+  - step: 04-review-backend
+    role: backend-developer
+    at: 2026-11-30T16:20:00Z
+  - step: 02-develop-frontend
+    role: frontend-developer
+    at: 2026-12-01T01:14:42Z
+  - step: 03-develop-autotest
+    role: quality-control
+    at: 2026-12-01T01:25:00Z
+  - step: 05-review-frontend
+    role: frontend-developer
+    at: 2026-12-01T01:29:34Z
+  - step: 06-review-quality-control
+    role: quality-control
+    at: 2026-12-01T01:29:34Z
+  - step: 03-develop-autotest
+    role: quality-control
+    at: 2026-12-01T01:36:00Z
+  - step: 06-review-quality-control
+    role: quality-control
+    at: 2026-12-01T01:37:29Z

@@ -14,4 +14,8 @@ public sealed record RoleSummaryDto
     public bool IsActive { get; init; } = true;
     public IReadOnlyCollection<string> Permissions { get; init; } = [];
     public IReadOnlyCollection<string> Policies { get; init; } = [];
+    /// <summary>F14: tenant scope of the role (BR-032).</summary>
+    public Guid? TenantId { get; init; }
+    /// <summary>F14: org scope of the role (BR-032).</summary>
+    public Guid? OrgId { get; init; }
 }

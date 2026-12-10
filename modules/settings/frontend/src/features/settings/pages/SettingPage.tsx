@@ -7,6 +7,7 @@ import {
   PasswordInput,
   Textarea,
   ToggleSwitch,
+  getErrorMessage,
   notify,
 } from '@platform/core'
 import { ChevronDown, RefreshCw, Save } from 'lucide-react'
@@ -143,8 +144,7 @@ export function SettingPage() {
       })
       setStatus({
         kind: 'error',
-        message:
-          error instanceof Error ? error.message : 'Không tải được Setting.',
+        message: getErrorMessage(error, 'Không tải được Setting.'),
       })
     } finally {
       inflightGroupsRef.current.delete(groupName)
@@ -173,10 +173,7 @@ export function SettingPage() {
       inflightGroupsRef.current.clear()
       setStatus({
         kind: 'error',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Không tải được danh sách nhóm.',
+        message: getErrorMessage(error, 'Không tải được danh sách nhóm.'),
       })
     } finally {
       setLoadingGroups(false)
@@ -201,9 +198,23 @@ export function SettingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const { readOnly: connectionReadOnly, isAdmin: connectionIsAdmin } = useMemo(
+    () => {
+      try {
+        const conn = getSettingConnection()
+        return { readOnly: conn.readOnly ?? false, isAdmin: conn.isAdmin ?? false }
+      } catch {
+        return { readOnly: false, isAdmin: false }
+      }
+    },
+    // Re-evaluate when groups reload (connection may have been reconfigured).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups],
+  )
+
   const handleSave = async (group: SettingGroup) => {
     const form = forms[group.name]
-    if (!form) return
+    if (!form || connectionReadOnly) return
 
     const validationErrors = validateSettingForm(form.items, form.values)
     if (validationErrors.length) {
@@ -221,7 +232,7 @@ export function SettingPage() {
     // Bỏ key khỏi payload = không đụng secret đã lưu; muốn đổi thì phải gửi giá trị non-empty.
     const values = Object.fromEntries(
       form.items
-        .filter((item) => !item.isReadOnly)
+        .filter((item) => !(item.isReadOnly && !connectionIsAdmin))
         .flatMap((item) => {
           const value = form.values[item.key] ?? ''
           const isSecret =
@@ -245,8 +256,7 @@ export function SettingPage() {
       setStatus({ kind: 'success', message })
       notify.success(message)
     } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Không lưu được Setting.'
+      const message = getErrorMessage(error, 'Không lưu được Setting.')
       setStatus({ kind: 'error', message })
       notify.error(message)
     } finally {
@@ -345,6 +355,7 @@ export function SettingPage() {
                               error={form.errors[item.key]}
                               dateFormat={dateFormat}
                               dateTimeFormat={dateTimeFormat}
+                              isAdmin={connectionIsAdmin}
                               onChange={(value) =>
                                 patchForm(group.name, (current) => {
                                   const nextErrors = { ...current.errors }
@@ -382,6 +393,7 @@ export function SettingPage() {
                       )}
                     </div>
 
+                    {!connectionReadOnly && (
                     <div className="border-t border-line bg-paper/60 px-5">
                       <FormActions>
                         <Button
@@ -398,6 +410,7 @@ export function SettingPage() {
                         </Button>
                       </FormActions>
                     </div>
+                    )}
                   </div>
                 </details>
               )
@@ -421,6 +434,7 @@ function SettingFieldCard({
   dateTimeFormat,
   onChange,
   onFieldError,
+  isAdmin = false,
 }: {
   item: SettingFormItem
   value: string
@@ -429,6 +443,7 @@ function SettingFieldCard({
   dateTimeFormat: string
   onChange: (value: string) => void
   onFieldError: (message: string) => void
+  isAdmin?: boolean
 }) {
   return (
     <article className="flex flex-col rounded-xl border border-line bg-white p-4">
@@ -441,11 +456,18 @@ function SettingFieldCard({
             {item.key}
           </code>
         </div>
-        {item.isReadOnly && (
-          <span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-medium text-amber-700">
-            Chỉ đọc
-          </span>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {item.inheritedFrom && !item.isPersisted && (
+            <span className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700">
+              Kế thừa từ {item.inheritedFrom}
+            </span>
+          )}
+          {item.isReadOnly && (
+            <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-medium text-amber-700">
+              Chỉ đọc
+            </span>
+          )}
+        </div>
       </div>
 
       {item.description && (
@@ -463,6 +485,7 @@ function SettingFieldCard({
           dateTimeFormat={dateTimeFormat}
           onChange={onChange}
           onFieldError={onFieldError}
+          isAdmin={isAdmin}
         />
         {error && (
           <p className="mb-0 mt-2 text-xs text-red-600" role="alert">
@@ -482,6 +505,7 @@ function SettingControl({
   dateTimeFormat,
   onChange,
   onFieldError,
+  isAdmin = false,
 }: {
   item: SettingFormItem
   value: string
@@ -490,6 +514,7 @@ function SettingControl({
   dateTimeFormat: string
   onChange: (value: string) => void
   onFieldError: (message: string) => void
+  isAdmin?: boolean
 }) {
   const type = item.type.toLowerCase()
   const controlClass = [fieldClass, invalid ? fieldInvalidClass : '']
@@ -506,9 +531,9 @@ function SettingControl({
         className={`${controlClass} !h-auto resize-y py-3`}
         style={{ minHeight: `${Math.max(rows, 3) * 1.5}rem` }}
         value={value}
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         onKeyDown={(event: { key: string; preventDefault: () => void }) => {
-          if (item.isReadOnly || maxRows === null || event.key !== 'Enter') return
+          if ((item.isReadOnly && !isAdmin) || maxRows === null || event.key !== 'Enter') return
           if (countTextLines(value) >= maxRows) {
             event.preventDefault()
             onFieldError(`Tối đa ${maxRows} dòng.`)
@@ -533,7 +558,7 @@ function SettingControl({
       <SettingSelect
         value={value}
         options={options}
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         invalid={invalid}
         filter={options.length >= COMBOBOX_FILTER_THRESHOLD}
         filterPlaceholder="Tìm kiếm…"
@@ -561,7 +586,7 @@ function SettingControl({
                 className="size-4 border-slate-300 text-teal-700 accent-teal-700 focus:ring-2 focus:ring-teal-600/20 disabled:cursor-not-allowed disabled:opacity-70"
                 value={option.value}
                 checked={value === option.value}
-                disabled={item.isReadOnly}
+                disabled={item.isReadOnly && !isAdmin}
                 onChange={() => onChange(option.value)}
               />
               <span>{option.label}</span>
@@ -578,7 +603,7 @@ function SettingControl({
         itemKey={item.key}
         optionsRaw={item.options}
         value={value}
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         onChange={onChange}
       />
     )
@@ -592,7 +617,7 @@ function SettingControl({
           type="checkbox"
           className="size-4 rounded border-slate-300 text-teal-700 accent-teal-700 focus:ring-2 focus:ring-teal-600/20 disabled:cursor-not-allowed disabled:opacity-70"
           checked={checked}
-          disabled={item.isReadOnly}
+          disabled={item.isReadOnly && !isAdmin}
           onChange={(event) =>
             onChange(event.target.checked ? 'true' : 'false')
           }
@@ -608,7 +633,7 @@ function SettingControl({
       <div className="flex h-11 items-center gap-3">
         <ToggleSwitch.Root
           checked={checked}
-          disabled={item.isReadOnly}
+          disabled={item.isReadOnly && !isAdmin}
           onCheckedChange={(event: { checked: boolean }) =>
             onChange(event.checked ? 'true' : 'false')
           }
@@ -630,7 +655,7 @@ function SettingControl({
       <PasswordInput
         value={value}
         autoComplete="new-password"
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         invalid={invalid}
         className={controlClass}
         onValueChange={(event) => onChange(event.value ?? '')}
@@ -644,7 +669,7 @@ function SettingControl({
         value={value}
         showTime
         displayFormat={dateTimeFormat}
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         invalid={invalid}
         onChange={onChange}
       />
@@ -656,7 +681,7 @@ function SettingControl({
       <SettingDatePicker
         value={value}
         displayFormat={dateFormat}
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         invalid={invalid}
         onChange={onChange}
       />
@@ -668,7 +693,7 @@ function SettingControl({
       <SettingImageField
         value={value}
         options={item.options}
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         invalid={invalid}
         onChange={onChange}
         onError={onFieldError}
@@ -681,7 +706,7 @@ function SettingControl({
       <SettingNumberField
         value={value}
         options={item.options}
-        disabled={item.isReadOnly}
+        disabled={item.isReadOnly && !isAdmin}
         invalid={invalid}
         className={controlClass}
         onChange={onChange}
@@ -695,7 +720,7 @@ function SettingControl({
       type={type === 'email' ? 'email' : 'text'}
       className={controlClass}
       value={value}
-      disabled={item.isReadOnly}
+      disabled={item.isReadOnly && !isAdmin}
       onChange={(event: { target: { value: string } }) =>
         onChange(event.target.value)
       }

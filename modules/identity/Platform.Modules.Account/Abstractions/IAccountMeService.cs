@@ -16,6 +16,7 @@ public sealed record AccountMeUserDto(
 public sealed record AccountMeResponseDto(
     IReadOnlyList<string> Permissions,
     IReadOnlyList<string> Roles,
+    IReadOnlyList<string> GrantedModules,
     AccountMeOrgUnitDto? OrganizationalUnit,
     IReadOnlyList<AccountMeOrgUnitDto> Descendants,
     AccountMeUserDto Account);

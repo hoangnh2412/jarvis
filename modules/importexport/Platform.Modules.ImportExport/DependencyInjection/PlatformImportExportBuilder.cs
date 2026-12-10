@@ -23,4 +23,14 @@ public sealed class PlatformImportExportBuilder
         HostBuilder.Services.ConfigureImportExportEntities(configure);
         return this;
     }
+
+    /// <summary>
+    /// Catalog field in-memory (Sample/test). Product ErpCore thay bằng DB <c>IImportExportFieldSource</c>.
+    /// </summary>
+    public PlatformImportExportBuilder ConfigureFieldCatalog(Action<ImportExportFieldCatalogOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        HostBuilder.Services.ConfigureImportExportFieldCatalog(configure);
+        return this;
+    }
 }

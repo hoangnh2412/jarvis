@@ -17,6 +17,9 @@ export {
   configurePlatformHttp,
   configureQueryBuilderHttp,
   configureTenantHttp,
+  toHttpError,
+  toFetchHttpError,
+  fetchOrThrow,
 } from './http'
-export type { PlatformHttpConfig } from './http'
+export type { PlatformHttpConfig, HttpErrorBody } from './http'
 export { default as http } from './http'

@@ -1,3 +1,4 @@
+import { identityAdminApiBase } from '../config'
 import { identityHttp } from '../http'
 import { fetchPermissionCatalog } from './roles'
 
@@ -52,29 +53,29 @@ export async function listPolicyLimits(): Promise<PolicyLimit[]> {
 }
 
 export async function listAuthorizationPolicies(): Promise<AuthorizationPolicyDetail[]> {
-  return identityHttp.get<AuthorizationPolicyDetail[]>('/api/v1/app/authorization/policies')
+  return identityHttp.get<AuthorizationPolicyDetail[]>(`${identityAdminApiBase()}/authorization/policies`)
 }
 
 export async function getAuthorizationPolicy(id: string): Promise<AuthorizationPolicyDetail> {
-  return identityHttp.get<AuthorizationPolicyDetail>(`/api/v1/app/authorization/policies/${id}`)
+  return identityHttp.get<AuthorizationPolicyDetail>(`${identityAdminApiBase()}/authorization/policies/${id}`)
 }
 
 export async function listAuthorizationOperands(): Promise<AuthorizationOperand[]> {
-  return identityHttp.get<AuthorizationOperand[]>('/api/v1/app/authorization/policies/operands')
+  return identityHttp.get<AuthorizationOperand[]>(`${identityAdminApiBase()}/authorization/policies/operands`)
 }
 
 export async function listAuthorizationOperators(): Promise<string[]> {
-  return identityHttp.get<string[]>('/api/v1/app/authorization/policies/operators')
+  return identityHttp.get<string[]>(`${identityAdminApiBase()}/authorization/policies/operators`)
 }
 
 export async function createAuthorizationPolicy(input: AuthorizationPolicyWrite): Promise<AuthorizationPolicyDetail> {
-  return identityHttp.post<AuthorizationPolicyDetail>('/api/v1/app/authorization/policies', input)
+  return identityHttp.post<AuthorizationPolicyDetail>(`${identityAdminApiBase()}/authorization/policies`, input)
 }
 
 export async function updateAuthorizationPolicy(id: string, input: AuthorizationPolicyWrite): Promise<AuthorizationPolicyDetail> {
-  return identityHttp.put<AuthorizationPolicyDetail>(`/api/v1/app/authorization/policies/${id}`, input)
+  return identityHttp.put<AuthorizationPolicyDetail>(`${identityAdminApiBase()}/authorization/policies/${id}`, input)
 }
 
 export async function deleteAuthorizationPolicy(id: string): Promise<void> {
-  await identityHttp.delete<void>(`/api/v1/app/authorization/policies/${id}`)
+  await identityHttp.delete<void>(`${identityAdminApiBase()}/authorization/policies/${id}`)
 }

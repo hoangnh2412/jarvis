@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs;
 
 namespace Platform.Orgs.EntityFramework.Extensions;
@@ -19,7 +20,10 @@ public static class OrgModelBuilderExtensions
             builder.Property(x => x.TenantId).IsRequired();
             builder.Property(x => x.Code).HasMaxLength(OrgCatalogLimits.CodeMaxLength).IsRequired();
             builder.Property(x => x.Name).HasMaxLength(OrgCatalogLimits.NameMaxLength).IsRequired();
-            builder.Property(x => x.IsActive).IsRequired();
+            builder.Property(x => x.LockLevel)
+                .HasConversion<int>()
+                .HasDefaultValue(CatalogLockLevel.None)
+                .IsRequired();
             builder.Property(x => x.ParentId);
             builder.HasIndex(x => x.ParentId);
             builder.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();

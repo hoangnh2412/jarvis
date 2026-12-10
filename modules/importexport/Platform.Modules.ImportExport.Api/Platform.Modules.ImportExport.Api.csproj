@@ -44,7 +44,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Platform.Modules.ImportExport\Platform.Modules.ImportExport.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Authentication\Platform.Authentication.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.DDD.Domain.Shared\Platform.DDD.Domain.Shared.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.ImportExport.MiniExcel\Platform.ImportExport.MiniExcel.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getErrorMessage } from '@platform/core'
 import { subscribeNotificationRealtime } from './notificationRealtimeConnection'
 import {
   getNotifications,
@@ -73,11 +74,7 @@ export function useNotifications() {
         if (requestId.current === id) applyResult(result, append)
       } catch (cause) {
         if (requestId.current === id) {
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : 'Không thể tải danh sách thông báo.',
-          )
+          setError(getErrorMessage(cause, 'Không thể tải danh sách thông báo.'))
         }
       } finally {
         if (requestId.current === id) {

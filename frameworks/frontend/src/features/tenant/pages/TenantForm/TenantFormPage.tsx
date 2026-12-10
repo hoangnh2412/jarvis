@@ -1,4 +1,4 @@
-import { useEffect, type FormEventHandler, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEventHandler, type ReactNode } from 'react'
 import type {
   Control,
   FieldErrors,
@@ -8,17 +8,23 @@ import type {
 import { notify } from '../../../../common/Toaster'
 import { getErrorMessage } from '../../../../lib/getErrorMessage'
 import { handleAction, type ActionProps } from '../../../../lib/handleAction'
-import { TenantForm } from '../../components/TenantForm'
+import { TenantForm, type TenantParentOption } from '../../components/TenantForm'
 import { TenantPageShell } from '../../components/TenantPageShell'
 import { useTenantForm } from '../../hooks'
 import { getTenantMessages, type TenantLocale } from '../../localization'
 import { getTenantListPath, navigateTenant } from '../../routes'
-import { callCreateTenant, callUpdateTenant } from '../../services'
+import {
+  callCreateTenant,
+  callGetTenant,
+  callGetTenantList,
+  callUpdateTenant,
+} from '../../services'
 import { Card } from 'primereact/card'
 import {
   resolveTenantContent,
   type TenantSlotContent,
 } from '../../utils'
+import { unwrapTenant, unwrapTenantListResult } from '../../utils/apiData'
 import {
   tenantFormDefaultValues,
   type TenantFormData,
@@ -35,7 +41,6 @@ export type TenantFormPageContentContext = {
   /** Handler gắn vào <form onSubmit> — đã validate + toast */
   submit: FormEventHandler<HTMLFormElement>
   onCancel?: () => void
-  hideStatus: boolean
   DefaultContent: ReactNode
 }
 
@@ -43,6 +48,10 @@ export type TenantFormPageProps = {
   mode?: 'create' | 'edit'
   /** Bắt buộc khi `mode="edit"` và dùng API mặc định */
   tenantId?: string
+  /**
+   * Giá trị form do host nạp sẵn. Khi `mode="edit"` mà không truyền, page tự nạp qua `callGetTenant(tenantId)`.
+   * Host giữ tham chiếu ổn định.
+   */
   defaultValues?: Partial<TenantFormData>
   onCancel?: () => void
   /**
@@ -56,7 +65,6 @@ export type TenantFormPageProps = {
   cancelLabel?: string
   locale?: TenantLocale
   className?: string
-  hideStatus?: boolean
   /** Hiển thị khối upload tài liệu trên form tenant */
   showAttachments?: boolean
   /** Action callback kiểu jQuery ajax. `callback.onSubmit` thay create/update API. */
@@ -80,7 +88,6 @@ export function TenantFormPage({
   cancelLabel,
   locale = 'vi',
   className,
-  hideStatus = false,
   showAttachments = true,
   callback,
   content,
@@ -88,6 +95,9 @@ export function TenantFormPage({
 }: TenantFormPageProps) {
   const messages = getTenantMessages(locale).form
   const isEdit = mode === 'edit'
+  const loadSeq = useRef(0)
+  const parentsSeq = useRef(0)
+  const [parents, setParents] = useState<TenantParentOption[]>([])
 
   const {
     register,
@@ -95,7 +105,7 @@ export function TenantFormPage({
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
-  } = useTenantForm({ defaultValues })
+  } = useTenantForm({ defaultValues, mode })
 
   useEffect(() => {
     reset({
@@ -104,22 +114,69 @@ export function TenantFormPage({
     })
   }, [defaultValues, reset])
 
+  // Sửa mà host không nạp sẵn: tự nạp bản ghi hiện tại. Bộ đếm chặn response cũ khi tenantId đổi nhanh.
+  useEffect(() => {
+    if (!isEdit || !tenantId || defaultValues) return
+    const seq = loadSeq.current + 1
+    loadSeq.current = seq
+    void (async () => {
+      try {
+        const tenant = unwrapTenant(await callGetTenant(tenantId))
+        if (seq !== loadSeq.current) return
+        reset({
+          ...tenantFormDefaultValues,
+          code: tenant.code,
+          name: tenant.name,
+          parentId: tenant.parentId ?? null,
+        })
+      } catch (error) {
+        if (seq !== loadSeq.current) return
+        notify.error(getErrorMessage(error, messages.loadError))
+      }
+    })()
+  }, [isEdit, tenantId, defaultValues, reset, messages.loadError])
+
+  // Tạo mới: nạp danh sách tenant để chọn cha. Sửa không đổi cha nên không nạp. Bộ đếm chặn response cũ.
+  useEffect(() => {
+    if (isEdit) return
+    const seq = parentsSeq.current + 1
+    parentsSeq.current = seq
+    void (async () => {
+      try {
+        const result = unwrapTenantListResult(await callGetTenantList())
+        if (seq !== parentsSeq.current) return
+        setParents(
+          result.items.map(({ id, code, name }) => ({ id, code, name })),
+        )
+      } catch (error) {
+        if (seq !== parentsSeq.current) return
+        notify.error(getErrorMessage(error, messages.parentLoadError))
+      }
+    })()
+  }, [isEdit, messages.parentLoadError])
+
   const defaultSubmit = async (data: TenantFormData) => {
     if (isEdit) {
       if (!tenantId) {
         throw new Error('Thiếu tenantId khi cập nhật tenant')
       }
+      // PUT /platform/tenants/{id} không đổi tenant cha — không gửi parentId.
       await callUpdateTenant(tenantId, {
         code: data.code,
         name: data.name,
-        parentId: data.parentId ?? null,
       })
     } else {
+      const displayName = data.initialAdmin.displayName?.trim()
       await callCreateTenant({
         code: data.code,
         name: data.name,
-        status: data.status,
         parentId: data.parentId ?? null,
+        initialAdmin: {
+          username: data.initialAdmin.username.trim(),
+          email: data.initialAdmin.email.trim(),
+          password: data.initialAdmin.password.trim(),
+          displayName: displayName ? displayName : null,
+        },
       })
     }
   }
@@ -153,8 +210,11 @@ export function TenantFormPage({
           register={register}
           control={control}
           errors={errors}
-          hideStatus={hideStatus}
           showAttachments={showAttachments}
+          parentReadOnly={isEdit}
+          parents={parents}
+          showInitialAdmin={!isEdit}
+          locale={locale}
         />
       </Card.Body>
     </Card.Root>
@@ -170,7 +230,6 @@ export function TenantFormPage({
     handleSubmit,
     submit,
     onCancel: handleCancel,
-    hideStatus,
     DefaultContent: defaultFields,
   }
 

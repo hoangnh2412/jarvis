@@ -8,3 +8,5 @@ export const btnPrimaryClass =
 
 export const btnOutlinedClass =
   'pr-btn-outlined inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/30 disabled:cursor-not-allowed disabled:opacity-60'
+
+export const labelClass = 'mb-1.5 block text-sm font-medium text-slate-700'

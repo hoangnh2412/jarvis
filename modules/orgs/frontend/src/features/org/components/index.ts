@@ -1,9 +1,11 @@
 export { OrgDetailView } from './OrgDetailView'
 export { OrgForm } from './OrgForm'
+export { OrgLockBadge } from './OrgLockBadge'
 export { OrgPageShell } from './OrgPageShell'
 export { OrgTable } from './OrgTable'
 
 export type { OrgDetailViewProps } from './OrgDetailView'
 export type { OrgFormProps } from './OrgForm'
+export type { OrgLockBadgeProps } from './OrgLockBadge'
 export type { OrgPageShellProps } from './OrgPageShell'
 export type { OrgTableProps } from './OrgTable'

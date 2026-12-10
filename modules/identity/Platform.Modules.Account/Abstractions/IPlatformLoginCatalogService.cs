@@ -6,7 +6,8 @@ public interface IPlatformLoginCatalogService
 {
     Task<IReadOnlyList<LoginCatalogItem>> ListActiveTenantsAsync(CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<LoginCatalogItem>?> ListActiveOrgsAsync(
+    /// <summary>Tenant không có hoặc ngừng hoạt động ⇒ <c>NotFoundException</c> <c>AccountErrorCode.TenantUnavailable</c>.</summary>
+    Task<IReadOnlyList<LoginCatalogItem>> ListActiveOrgsAsync(
         Guid tenantId,
         CancellationToken cancellationToken = default);
 }

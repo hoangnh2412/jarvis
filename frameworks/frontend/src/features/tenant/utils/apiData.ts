@@ -1,9 +1,4 @@
-import type {
-  Tenant,
-  TenantConnection,
-  TenantDomain,
-  TenantListResult,
-} from '../types'
+import type { Tenant, TenantListResult } from '../types'
 
 /** Lấy body từ AxiosResponse hoặc raw data */
 export function unwrapData<T>(payload: unknown): T {
@@ -63,32 +58,4 @@ export function unwrapTenantList(payload: unknown): Tenant[] {
 
 export function unwrapTenant(payload: unknown): Tenant {
   return unwrapData<Tenant>(payload)
-}
-
-export function unwrapConnectionList(payload: unknown): TenantConnection[] {
-  const body = unwrapData<unknown>(payload)
-  if (Array.isArray(body)) return body
-  if (
-    body &&
-    typeof body === 'object' &&
-    'items' in body &&
-    Array.isArray((body as { items: unknown }).items)
-  ) {
-    return (body as { items: TenantConnection[] }).items
-  }
-  return []
-}
-
-export function unwrapDomainList(payload: unknown): TenantDomain[] {
-  const body = unwrapData<unknown>(payload)
-  if (Array.isArray(body)) return body
-  if (
-    body &&
-    typeof body === 'object' &&
-    'items' in body &&
-    Array.isArray((body as { items: unknown }).items)
-  ) {
-    return (body as { items: TenantDomain[] }).items
-  }
-  return []
 }

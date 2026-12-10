@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
@@ -68,11 +68,17 @@
     <ProjectReference Include="..\modules\notifications\Platform.Modules.Notifications\Platform.Modules.Notifications.csproj" />
     <ProjectReference Include="..\modules\notifications\Platform.Modules.Notifications.Redis\Platform.Modules.Notifications.Redis.csproj" />
     <ProjectReference Include="..\modules\notifications\Platform.Modules.Notifications.Api\Platform.Modules.Notifications.Api.csproj" />
+    <ProjectReference Include="..\modules\businessprofile\Platform.Modules.OrgProfile\Platform.Modules.OrgProfile.csproj" />
+    <ProjectReference Include="..\modules\businessprofile\Platform.Modules.OrgProfile.Api\Platform.Modules.OrgProfile.Api.csproj" />
     <ProjectReference Include="..\modules\identity\Platform.Modules.Account\Platform.Modules.Account.csproj" />
     <ProjectReference Include="..\modules\identity\Platform.Modules.IdentityAdmin\Platform.Modules.IdentityAdmin.csproj" />
     <ProjectReference Include="..\modules\importexport\Platform.Modules.ImportExport.EntityFramework\Platform.Modules.ImportExport.EntityFramework.csproj" />
     <ProjectReference Include="..\modules\importexport\Platform.Modules.ImportExport.Api\Platform.Modules.ImportExport.Api.csproj" />
     <ProjectReference Include="..\frameworks\Platform.ImportExport.MiniExcel\Platform.ImportExport.MiniExcel.csproj" />
+    <ProjectReference Include="..\modules\catalog\Platform.Catalog\Platform.Catalog.csproj" />
+    <ProjectReference Include="..\modules\catalog\Platform.Catalog.Contracts\Platform.Catalog.Contracts.csproj" />
+    <ProjectReference Include="..\modules\numbering\Platform.Numbering\Platform.Numbering.csproj" />
+    <ProjectReference Include="..\modules\numbering\Platform.Numbering.Abstractions\Platform.Numbering.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

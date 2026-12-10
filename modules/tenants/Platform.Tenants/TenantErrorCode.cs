@@ -18,9 +18,21 @@ public class TenantErrorCode : IErrorCode
     [Display(Description = "Tenant cha không hợp lệ hoặc tạo vòng")]
     public const string InvalidParent = "98404";
 
-    [Display(Description = "Tenant cha đã vô hiệu hóa")]
+    [Display(Description = "Tenant cha đang bị khóa")]
     public const string ParentInactive = "98405";
 
-    [Display(Description = "Tenant đã vô hiệu hóa")]
+    [Display(Description = "Tenant đang bị khóa")]
     public const string Inactive = "98406";
+
+    [Display(Description = "Connection đã được gán — không cho phép ghi lại")]
+    public const string ConnectionAlreadySet = "98407";
+
+    [Display(Description = "InitialAdmin is required.")]
+    public const string InitialAdminRequired = "98408";
+
+    [Display(Description = "Mã tenant không đổi được sau khi tạo")]
+    public const string CodeImmutable = "98409";
+
+    [Display(Description = "Tenant nằm ngoài nhánh của người thao tác")]
+    public const string OutsideBranch = "98410";
 }

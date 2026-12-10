@@ -1,3 +1,4 @@
+import { identityAdminApiBase } from '../config'
 import { identityHttp } from '../http'
 
 export type SystemRole = {
@@ -65,12 +66,12 @@ export function mapIdentityRole(role: IdentityRoleResponse): SystemRole {
 }
 
 export async function listSystemRoles(): Promise<SystemRole[]> {
-  const roles = await identityHttp.get<IdentityRoleResponse[]>('/api/v1/app/roles')
+  const roles = await identityHttp.get<IdentityRoleResponse[]>(`${identityAdminApiBase()}/roles`)
   return (roles ?? []).map(mapIdentityRole)
 }
 
 export async function createSystemRole(input: Pick<SystemRole, 'name' | 'description' | 'isActive'>): Promise<SystemRole> {
-  const created = await identityHttp.post<IdentityRoleResponse>('/api/v1/app/roles', {
+  const created = await identityHttp.post<IdentityRoleResponse>(`${identityAdminApiBase()}/roles`, {
     name: input.name,
     displayName: input.description,
     isActive: input.isActive,
@@ -82,7 +83,7 @@ export async function updateSystemRole(
   role: Pick<SystemRole, 'id' | 'roleLevel'>,
   input: Pick<SystemRole, 'name' | 'description' | 'isActive'>,
 ): Promise<SystemRole> {
-  await identityHttp.put<void>(`/api/v1/app/roles/${role.id}`, {
+  await identityHttp.put<void>(`${identityAdminApiBase()}/roles/${role.id}`, {
     name: input.name,
     displayName: input.description,
     roleLevel: role.roleLevel,
@@ -101,19 +102,19 @@ export async function updateSystemRole(
 }
 
 export function deleteSystemRole(id: string): Promise<void> {
-  return identityHttp.delete<void>(`/api/v1/app/roles/${id}`)
+  return identityHttp.delete<void>(`${identityAdminApiBase()}/roles/${id}`)
 }
 
 export async function setSystemRolePermissions(id: string, permissionKeys: string[]): Promise<void> {
-  await identityHttp.put<void>(`/api/v1/app/roles/${id}/permissions`, { permissions: permissionKeys })
+  await identityHttp.put<void>(`${identityAdminApiBase()}/roles/${id}/permissions`, { permissions: permissionKeys })
 }
 
 export async function setSystemRolePolicies(id: string, policyCodes: string[]): Promise<void> {
-  await identityHttp.put<void>(`/api/v1/app/roles/${id}/policies`, { policies: policyCodes })
+  await identityHttp.put<void>(`${identityAdminApiBase()}/roles/${id}/policies`, { policies: policyCodes })
 }
 
 export async function fetchPermissionCatalog(): Promise<PermissionCatalogResponse> {
-  return identityHttp.get<PermissionCatalogResponse>('/api/v1/app/authorization/catalog')
+  return identityHttp.get<PermissionCatalogResponse>(`${identityAdminApiBase()}/authorization/catalog`)
 }
 
 export async function listPermissionCatalogItems(): Promise<PermissionCatalogItem[]> {

@@ -1,5 +1,4 @@
 using System.Net;
-using Platform.DDD.Domain.Shared.Enums;
 using Platform.DDD.Domain.Shared.ExceptionHandling;
 using Platform.Modules.ImportExport.Domain.Constants;
 
@@ -10,7 +9,7 @@ public sealed class FileTooLargeException : BusinessException
     public override HttpStatusCode HttpStatusCode { get; } = HttpStatusCode.BadRequest;
 
     public FileTooLargeException(long actualSize, long maxSize)
-        : base(BaseErrorCode.Error, EngineMessages.FileTooLarge(actualSize, maxSize))
+        : base(ImportExportErrorCode.FileTooLarge, new ErrorMessageArgs(actualSize, maxSize))
     {
     }
 }

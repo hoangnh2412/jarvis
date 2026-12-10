@@ -15,7 +15,6 @@ export const viMessages = {
   preview: 'Preview',
   generate: 'Generate PDF',
   generateSoon: 'Generate PDF sẽ nối backend sau.',
-  saveSoon: 'Lưu template sẽ nối backend sau.',
   deleteConfirmTitle: 'Xoá template?',
   deleteConfirmMessage: 'Template sẽ bị xoá khỏi danh sách.',
   cancel: 'Hủy',

@@ -1,4 +1,4 @@
-using Platform.Authorization.Operands;
+﻿using Platform.Authorization.Operands;
 
 namespace Platform.Authorization.Operands;
 
@@ -13,14 +13,14 @@ public static class OrgAuthorizationOperands
             .AddUserClaim("OrganizationalUnitId", valueType: OperandValueType.Guid)
             .AddUserClaim("PositionId", valueType: OperandValueType.Guid)
             .AddUserClaim("UnitType", valueType: OperandValueType.String)
-            .AddUserClaim("LegalEntityId", valueType: OperandValueType.Guid)
+            .AddUserClaim("BusinessProfileId", valueType: OperandValueType.Guid)
             .AddUserClaim("OrganizationalUnitPath", valueType: OperandValueType.String)
             .AddUserClaim("ApproveLimit", valueType: OperandValueType.Decimal)
             .AddResource("DepartmentId")
             .AddResource("OrganizationalUnitId", valueType: OperandValueType.Guid)
             .AddResource("PositionId", valueType: OperandValueType.Guid)
             .AddResource("UnitType", valueType: OperandValueType.String)
-            .AddResource("LegalEntityId", valueType: OperandValueType.Guid)
+            .AddResource("BusinessProfileId", valueType: OperandValueType.Guid)
             .AddResource("OrganizationalUnitPath", valueType: OperandValueType.String)
             .AddResource("Amount", valueType: OperandValueType.Decimal);
 }

@@ -153,13 +153,7 @@ export function CraftPdfEditorPage({
       })
       if (outcome.status === 'cancelled') return
     } catch (err) {
-      const message = getErrorMessage(err, 'Không lưu được template')
-      if (message.includes('backend') || message.includes('BASE_URL')) {
-        notify.info(msg.saveSoon)
-        editor.setDirty(false)
-      } else {
-        notify.error(message)
-      }
+      notify.error(getErrorMessage(err, 'Không lưu được template'))
     } finally {
       setSaving(false)
     }
@@ -199,9 +193,8 @@ export function CraftPdfEditorPage({
         },
       })
       if (outcome.status === 'cancelled') return
-    } catch {
-      notify.info(msg.generateSoon)
-      setPreviewOpen(true)
+    } catch (err) {
+      notify.error(getErrorMessage(err, 'Không tạo được PDF'))
     }
   }
 

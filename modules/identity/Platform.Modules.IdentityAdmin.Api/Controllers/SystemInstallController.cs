@@ -1,6 +1,5 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Platform.Modules.IdentityAdmin.Abstractions;
 
@@ -15,29 +14,13 @@ public sealed class SystemInstallController(ISystemInstallService install) : Con
     [HttpPost]
     public async Task<IActionResult> Install([FromBody] InstallBody body, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(body.User?.UserName)
-            || string.IsNullOrWhiteSpace(body.User.Password))
-        {
-            return BadRequest(new { message = "Thiếu tên đăng nhập hoặc mật khẩu." });
-        }
-
-        var outcome = await install.InstallAsync(
+        var userId = await install.InstallAsync(
             new IdentityInstallRequest(
-                body.User.UserName,
-                body.User.Password,
-                body.User.DisplayName),
+                body.User?.UserName ?? string.Empty,
+                body.User?.Password ?? string.Empty,
+                body.User?.DisplayName),
             cancellationToken).ConfigureAwait(false);
-
-        return outcome.Status switch
-        {
-            IdentityInstallStatus.Created => Created("/api/v1/platform/account/login", new
-            {
-                userId = outcome.UserId,
-            }),
-            IdentityInstallStatus.AlreadyInstalled => Conflict(new { message = "Hệ thống đã được cài đặt." }),
-            IdentityInstallStatus.InvalidPassword => BadRequest(new { message = "Mật khẩu không đạt chính sách.", errors = outcome.Errors }),
-            _ => StatusCode(StatusCodes.Status500InternalServerError),
-        };
+        return Created("/api/v1/platform/account/login", new { userId });
     }
 
     public sealed record InstallBody(TenantBody? Tenant, UserBody? User);

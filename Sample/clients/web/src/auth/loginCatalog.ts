@@ -1,3 +1,5 @@
+import { fetchOrThrow } from '@platform/core'
+
 export type LoginScopeOption = {
   id: string
   code: string
@@ -24,27 +26,20 @@ function unwrapList(body: unknown): LoginScopeOption[] {
     .filter((row) => row.id)
 }
 
-async function readList(url: string, failure: string): Promise<LoginScopeOption[]> {
-  const response = await fetch(url)
+async function readList(url: string): Promise<LoginScopeOption[]> {
+  const response = await fetchOrThrow(url)
   const body: unknown = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(failure)
   return unwrapList(body)
 }
 
 export function listLoginTenants(): Promise<LoginScopeOption[]> {
-  return readList(
-    '/api/v1/authentication/catalog/tenants',
-    'Không tải được danh sách tenant.',
-  )
+  return readList('/api/v1/authentication/catalog/tenants')
 }
 
 export function listLoginOrgs(tenantId: string): Promise<LoginScopeOption[]> {
   const id = tenantId.trim()
   if (!id) return Promise.resolve([])
-  return readList(
-    `/api/v1/authentication/catalog/tenants/${encodeURIComponent(id)}/orgs`,
-    'Không tải được danh sách tổ chức.',
-  )
+  return readList(`/api/v1/authentication/catalog/tenants/${encodeURIComponent(id)}/orgs`)
 }
 
 export function formatLoginScopeLabel(item: LoginScopeOption): string {

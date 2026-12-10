@@ -292,20 +292,3 @@ export function mapMoveToEntry(payload: MoveEntryPayload): FileEntry {
     updatedAt: new Date().toISOString(),
   }
 }
-
-export function readApiErrorMessage(error: unknown): string {
-  if (error && typeof error === 'object') {
-    const record = error as Record<string, unknown>
-    const nestedError = record.error
-    if (nestedError && typeof nestedError === 'object') {
-      const errObj = nestedError as Record<string, unknown>
-      if (typeof errObj.message === 'string' && errObj.message) return errObj.message
-      if (typeof errObj.systemMessage === 'string' && errObj.systemMessage) {
-        return errObj.systemMessage
-      }
-    }
-    if (typeof record.message === 'string' && record.message) return record.message
-    if (typeof record.Message === 'string' && record.Message) return record.Message
-  }
-  return 'Không thể thực hiện thao tác file'
-}

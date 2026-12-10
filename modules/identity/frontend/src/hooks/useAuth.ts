@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { getIdentityRealm, type IdentityRealm } from '../config'
 import {
   authService,
   hasPermission,
@@ -15,28 +16,36 @@ export const AUTH_QUERY_KEYS = {
   SESSION: ['auth', 'session'] as const,
 }
 
+/** Khóa query của một realm — App và Platform không dùng chung cache phiên. Lọc theo tiền tố `AUTH_QUERY_KEYS.*` vẫn khớp cả hai. */
+function realmQueryKey(key: readonly string[], realm: IdentityRealm) {
+  return [...key, realm] as const
+}
+
 export function useLogin() {
   const queryClient = useQueryClient()
 
-  return useMutation<AuthSession, Error, LoginPayload>({
+  // Lỗi là body backend (+ status) do platformHttp chuẩn hoá — hiển thị qua getErrorMessage.
+  return useMutation<AuthSession, unknown, LoginPayload>({
     mutationFn: (payload: LoginPayload) => authService.executeLogin(payload),
-    onSuccess: (session) => {
-      queryClient.setQueryData(AUTH_QUERY_KEYS.SESSION, session)
-      queryClient.setQueryData(AUTH_QUERY_KEYS.CURRENT_USER, session.user)
-      queryClient.setQueryData(AUTH_QUERY_KEYS.COMPANY, session.company)
-      queryClient.setQueryData(AUTH_QUERY_KEYS.PERMISSIONS, session.permissions)
+    onSuccess: (session, payload) => {
+      const realm: IdentityRealm = payload.realm ?? 'app'
+      queryClient.setQueryData(realmQueryKey(AUTH_QUERY_KEYS.SESSION, realm), session)
+      queryClient.setQueryData(realmQueryKey(AUTH_QUERY_KEYS.CURRENT_USER, realm), session.user)
+      queryClient.setQueryData(realmQueryKey(AUTH_QUERY_KEYS.COMPANY, realm), session.company)
+      queryClient.setQueryData(realmQueryKey(AUTH_QUERY_KEYS.PERMISSIONS, realm), session.permissions)
     },
   })
 }
 
 /** Làm mới snapshot từ `/api/v1/me` khi mount hoặc focus sau thời hạn tươi 60 giây. */
 export function useCurrentUser() {
+  const realm = getIdentityRealm()
   return useQuery<CurrentUser>({
-    queryKey: AUTH_QUERY_KEYS.CURRENT_USER,
+    queryKey: realmQueryKey(AUTH_QUERY_KEYS.CURRENT_USER, realm),
     queryFn: () => authService.getCurrentUser(),
-    enabled: Boolean(authService.getAccessToken()),
-    initialData: () => authService.getStoredSession()?.user as CurrentUser | undefined,
-    initialDataUpdatedAt: () => (authService.getStoredSession() ? 0 : undefined),
+    enabled: Boolean(authService.getAccessToken(realm)),
+    initialData: () => authService.getStoredSession(realm)?.user as CurrentUser | undefined,
+    initialDataUpdatedAt: () => (authService.getStoredSession(realm) ? 0 : undefined),
     staleTime: 60 * 1000,
   })
 }
@@ -54,14 +63,16 @@ export function useHasPermission(code: string): boolean {
 }
 
 export function useTenantCompany() {
+  const realm = getIdentityRealm()
   return useQuery<TenantCompany>({
-    queryKey: AUTH_QUERY_KEYS.COMPANY,
+    queryKey: realmQueryKey(AUTH_QUERY_KEYS.COMPANY, realm),
     queryFn: () => authService.getTenantCompany(),
-    initialData: () => authService.getStoredSession()?.company as TenantCompany | undefined,
+    initialData: () => authService.getStoredSession(realm)?.company as TenantCompany | undefined,
     staleTime: 10 * 60 * 1000,
   })
 }
 
+/** Đăng xuất realm của trang đang mở; phiên realm kia giữ nguyên. */
 export function useLogout() {
   const queryClient = useQueryClient()
 

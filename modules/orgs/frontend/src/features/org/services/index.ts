@@ -5,5 +5,10 @@ export {
   callGetOrg,
   callCreateOrg,
   callUpdateOrg,
-  callSetOrgActive,
+  callSetOrgLock,
+  callCreateOrgApp,
+  callUpdateOrgApp,
+  callSetOrgLockApp,
 } from './org'
+export { callGetOrgProfile, callSaveOrgProfile } from './orgProfile'
+export { callListOrgTenantCatalog, type OrgTenantOption } from './tenantCatalog'

@@ -75,8 +75,20 @@ export {
   validateExcelImport,
   importExcel,
   getImportExportHttp,
+  configureManagedTemplates,
+  listManagedTemplates,
+  getManagedTemplate,
+  saveManagedTemplate,
+  deleteManagedTemplate,
+  downloadManagedTemplate,
 } from './services'
-export type { ImportExportHttpConfig } from './services'
+export type {
+  ImportExportHttpConfig,
+  TemplateDefinition,
+  ManagedTemplate,
+  ManagedTemplateRuntime,
+  ManagedTemplateUploadResult,
+} from './services'
 
 export { MappingTable } from './components/MappingTable'
 export type { MappingTableProps } from './components/MappingTable'
@@ -91,6 +103,20 @@ export { TemplateMetadataPage } from './pages/TemplateMetadataPage'
 export type { TemplateMetadataPageProps } from './pages/TemplateMetadataPage'
 export { TemplateConfigurationPage } from './pages/TemplateConfigurationPage'
 export type { TemplateConfigurationPageProps } from './pages/TemplateConfigurationPage'
+export { ManagedTemplateEditor } from './pages/ManagedTemplateEditor'
+export type { ManagedTemplateEditorProps } from './pages/ManagedTemplateEditor'
+export {
+  ManagedTemplateCreatePage,
+  ManagedTemplateEditPage,
+  ManagedTemplateConfigurationPage,
+  ImportExportTemplateCreatePage,
+  ImportExportTemplateEditPage,
+  ImportExportTemplateConfigurationPage,
+} from './pages/ManagedTemplatePages'
+export { ManagedTemplateFileField } from './components/ManagedTemplateFileField'
+export type { ManagedTemplateFileFieldProps } from './components/ManagedTemplateFileField'
+export { getManagedTemplateEditorSchema } from './validation/managedTemplateForm'
+export type { ManagedTemplateEditorMode } from './validation/managedTemplateForm'
 export {
   ImportWorkflowPage,
   ExcelImportPage,

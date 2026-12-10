@@ -6,17 +6,15 @@ using Platform.Orgs.Abstractions;
 
 namespace Platform.OrgStructure.Services;
 
-public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPosition> : IOrgStructureManager
+public sealed class OrgStructureManager<TUnit, TLegalEntity> : IOrgStructureManager
     where TUnit : class, IOrganizationalUnitEntity
     where TLegalEntity : class, ILegalEntityEntity
-    where TJobTitle : class, IJobTitleEntity
-    where TPosition : class, IPositionEntity
 {
-    private readonly IOrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition> _store;
+    private readonly IOrgStructureStore<TUnit, TLegalEntity> _store;
     private readonly IOrgCatalog _orgs;
 
     public OrgStructureManager(
-        IOrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition> store,
+        IOrgStructureStore<TUnit, TLegalEntity> store,
         IOrgCatalog orgs)
     {
         _store = store;
@@ -32,14 +30,12 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
 
         var code = NormalizeCode(input.Code);
         var name = NormalizeRequired(input.Name, OrgStructureLimits.NameMaxLength);
-        var unitType = NormalizeUnitType(input.UnitType);
+        ValidateUnitTypeCatalogItemId(input.UnitTypeCatalogItemId);
         var units = await _store.ListUnitsAsync(input.OrgId, cancellationToken).ConfigureAwait(false);
         if (units.Any(unit => unit.Code == code))
             throw new ConflictException(OrgStructureErrorCode.CodeAlreadyExists);
 
         var parent = await RequireParentAsync(units, input.ParentId, input.OrgId, cancellationToken).ConfigureAwait(false);
-        await RequireLegalEntityAsync(input.OrgId, input.LegalEntityId, requireActive: true, cancellationToken)
-            .ConfigureAwait(false);
 
         var entity = Create<TUnit>();
         entity.OrgId = input.OrgId;
@@ -47,10 +43,10 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         entity.ParentId = parent?.Id;
         entity.Code = code;
         entity.Name = name;
-        entity.UnitType = unitType;
+        entity.UnitTypeCatalogItemId = input.UnitTypeCatalogItemId;
         entity.SortOrder = input.SortOrder;
         entity.IsActive = true;
-        entity.LegalEntityId = input.LegalEntityId;
+        entity.BusinessProfileId = input.BusinessProfileId;
         entity.Path = BuildPath(parent?.Path, code);
 
         await _store.AddUnitAsync(entity, cancellationToken).ConfigureAwait(false);
@@ -67,13 +63,10 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         var entity = await FindUnitRequiredAsync(id, cancellationToken).ConfigureAwait(false);
         var code = NormalizeCode(input.Code);
         var name = NormalizeRequired(input.Name, OrgStructureLimits.NameMaxLength);
-        var unitType = NormalizeUnitType(input.UnitType);
+        ValidateUnitTypeCatalogItemId(input.UnitTypeCatalogItemId);
         var units = await _store.ListUnitsAsync(entity.OrgId, cancellationToken).ConfigureAwait(false);
         if (units.Any(unit => unit.Id != id && unit.Code == code))
             throw new ConflictException(OrgStructureErrorCode.CodeAlreadyExists);
-
-        await RequireLegalEntityAsync(entity.OrgId, input.LegalEntityId, requireActive: true, cancellationToken)
-            .ConfigureAwait(false);
 
         var parentPath = entity.ParentId is null
             ? null
@@ -82,9 +75,9 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         RewritePaths(units, entity, newPath);
         entity.Code = code;
         entity.Name = name;
-        entity.UnitType = unitType;
+        entity.UnitTypeCatalogItemId = input.UnitTypeCatalogItemId;
         entity.SortOrder = input.SortOrder;
-        entity.LegalEntityId = input.LegalEntityId;
+        entity.BusinessProfileId = input.BusinessProfileId;
         await _store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return ToUnit(entity);
     }
@@ -125,17 +118,7 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         CancellationToken cancellationToken = default)
     {
         var entity = await FindUnitRequiredAsync(id, cancellationToken).ConfigureAwait(false);
-        if (!isActive)
-        {
-            var units = await _store.ListUnitsAsync(entity.OrgId, cancellationToken).ConfigureAwait(false);
-            var branch = units.Where(unit =>
-                unit.Id == entity.Id || unit.Path.StartsWith(entity.Path + "/", StringComparison.Ordinal));
-            var branchIds = branch.Select(unit => unit.Id).ToHashSet();
-            var positions = await _store.ListPositionsAsync(entity.OrgId, cancellationToken).ConfigureAwait(false);
-            if (positions.Any(position => position.IsActive && branchIds.Contains(position.OrganizationalUnitId)))
-                throw new ConflictException(OrgStructureErrorCode.HasActivePositions);
-        }
-        else if (entity.ParentId is Guid parentId)
+        if (isActive && entity.ParentId is Guid parentId)
         {
             var parent = await FindUnitRequiredAsync(parentId, cancellationToken).ConfigureAwait(false);
             if (!parent.IsActive)
@@ -157,14 +140,13 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         ArgumentNullException.ThrowIfNull(query);
         var units = await _store.ListUnitsAsync(query.OrgId, cancellationToken).ConfigureAwait(false);
         IEnumerable<TUnit> rows = units;
-        if (!string.IsNullOrWhiteSpace(query.UnitType))
+        if (query.UnitTypeCatalogItemId is Guid unitTypeId && unitTypeId != Guid.Empty)
         {
-            var unitType = NormalizeUnitType(query.UnitType);
-            rows = rows.Where(unit => unit.UnitType == unitType);
+            rows = rows.Where(unit => unit.UnitTypeCatalogItemId == unitTypeId);
         }
 
-        if (query.LegalEntityId is Guid legalEntityId)
-            rows = rows.Where(unit => unit.LegalEntityId == legalEntityId);
+        if (query.BusinessProfileId is Guid legalEntityId)
+            rows = rows.Where(unit => unit.BusinessProfileId == legalEntityId);
         if (query.IsActive is bool active)
             rows = rows.Where(unit => unit.IsActive == active);
 
@@ -236,7 +218,7 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         if (!isActive)
         {
             var units = await _store.ListUnitsAsync(entity.OrgId, cancellationToken).ConfigureAwait(false);
-            if (units.Any(unit => unit.IsActive && unit.LegalEntityId == id))
+            if (units.Any(unit => unit.IsActive && unit.BusinessProfileId == id))
                 throw new ConflictException(OrgStructureErrorCode.InvalidLegalEntity);
         }
 
@@ -251,109 +233,6 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
     {
         var rows = await _store.ListLegalEntitiesAsync(orgId, cancellationToken).ConfigureAwait(false);
         return rows.OrderBy(row => row.Code, StringComparer.Ordinal).Select(ToLegal).ToArray();
-    }
-
-    public async Task<JobTitleDescriptor> CreateJobTitleAsync(
-        CreateJobTitleInput input,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        var code = NormalizeCode(input.Code);
-        var rows = await _store.ListJobTitlesAsync(input.OrgId, cancellationToken).ConfigureAwait(false);
-        if (rows.Any(row => row.Code == code))
-            throw new ConflictException(OrgStructureErrorCode.CodeAlreadyExists);
-
-        var entity = Create<TJobTitle>();
-        entity.OrgId = input.OrgId;
-        entity.Code = code;
-        entity.Name = NormalizeRequired(input.Name, OrgStructureLimits.NameMaxLength);
-        await _store.AddJobTitleAsync(entity, cancellationToken).ConfigureAwait(false);
-        await _store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToJob(entity);
-    }
-
-    public async Task<JobTitleDescriptor> UpdateJobTitleAsync(
-        Guid id,
-        UpdateJobTitleInput input,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        var entity = await FindJobRequiredAsync(id, cancellationToken).ConfigureAwait(false);
-        var code = NormalizeCode(input.Code);
-        var rows = await _store.ListJobTitlesAsync(entity.OrgId, cancellationToken).ConfigureAwait(false);
-        if (rows.Any(row => row.Id != id && row.Code == code))
-            throw new ConflictException(OrgStructureErrorCode.CodeAlreadyExists);
-
-        entity.Code = code;
-        entity.Name = NormalizeRequired(input.Name, OrgStructureLimits.NameMaxLength);
-        await _store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToJob(entity);
-    }
-
-    public async Task<IReadOnlyList<JobTitleDescriptor>> ListJobTitlesAsync(
-        Guid orgId,
-        CancellationToken cancellationToken = default)
-    {
-        var rows = await _store.ListJobTitlesAsync(orgId, cancellationToken).ConfigureAwait(false);
-        return rows.OrderBy(row => row.Code, StringComparer.Ordinal).Select(ToJob).ToArray();
-    }
-
-    public async Task<PositionDescriptor> CreatePositionAsync(
-        CreatePositionInput input,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        var unit = await FindUnitRequiredAsync(input.OrganizationalUnitId, cancellationToken).ConfigureAwait(false);
-        if (unit.OrgId != input.OrgId || !unit.IsActive)
-            throw new BadRequestException(OrgStructureErrorCode.InvalidInput);
-        await RequireJobTitleAsync(input.OrgId, input.JobTitleId, cancellationToken).ConfigureAwait(false);
-
-        var entity = Create<TPosition>();
-        entity.OrgId = input.OrgId;
-        entity.OrganizationalUnitId = input.OrganizationalUnitId;
-        entity.JobTitleId = input.JobTitleId;
-        entity.IsActive = true;
-        var positions = await _store.ListPositionsAsync(input.OrgId, cancellationToken).ConfigureAwait(false);
-        EnsureReportsTo(positions, entity.Id, input.ReportsToPositionId, input.OrgId);
-        entity.ReportsToPositionId = input.ReportsToPositionId;
-        await _store.AddPositionAsync(entity, cancellationToken).ConfigureAwait(false);
-        await _store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToPosition(entity);
-    }
-
-    public async Task<PositionDescriptor> UpdatePositionAsync(
-        Guid id,
-        UpdatePositionInput input,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        var entity = await FindPositionRequiredAsync(id, cancellationToken).ConfigureAwait(false);
-        await RequireJobTitleAsync(entity.OrgId, input.JobTitleId, cancellationToken).ConfigureAwait(false);
-        var positions = await _store.ListPositionsAsync(entity.OrgId, cancellationToken).ConfigureAwait(false);
-        EnsureReportsTo(positions, entity.Id, input.ReportsToPositionId, entity.OrgId);
-        entity.JobTitleId = input.JobTitleId;
-        entity.ReportsToPositionId = input.ReportsToPositionId;
-        await _store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToPosition(entity);
-    }
-
-    public async Task<PositionDescriptor> SetPositionActiveAsync(
-        Guid id,
-        bool isActive,
-        CancellationToken cancellationToken = default)
-    {
-        var entity = await FindPositionRequiredAsync(id, cancellationToken).ConfigureAwait(false);
-        entity.IsActive = isActive;
-        await _store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        return ToPosition(entity);
-    }
-
-    public async Task<IReadOnlyList<PositionDescriptor>> ListPositionsAsync(
-        Guid orgId,
-        CancellationToken cancellationToken = default)
-    {
-        var rows = await _store.ListPositionsAsync(orgId, cancellationToken).ConfigureAwait(false);
-        return rows.Select(ToPosition).ToArray();
     }
 
     public OrgStructureTemplatePreview PreviewTemplate(string templateCode, string rootName)
@@ -392,9 +271,13 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         if (existing.Count > 0)
             throw new ConflictException(OrgStructureErrorCode.TemplateNotEmpty);
 
+        var unitTypeMap = input.UnitTypeCodeToIdMap
+            ?? throw new BadRequestException(OrgStructureErrorCode.InvalidInput);
         var created = new List<TUnit>(preview.Nodes.Count);
         foreach (var node in preview.Nodes)
         {
+            if (!unitTypeMap.TryGetValue(node.UnitType, out var unitTypeCatalogItemId) || unitTypeCatalogItemId == Guid.Empty)
+                throw new BadRequestException(OrgStructureErrorCode.InvalidInput);
             var parent = node.ParentCode is null
                 ? null
                 : created.First(unit => unit.Code == node.ParentCode);
@@ -404,7 +287,7 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
             entity.ParentId = parent?.Id;
             entity.Code = node.Code;
             entity.Name = node.Name;
-            entity.UnitType = node.UnitType;
+            entity.UnitTypeCatalogItemId = unitTypeCatalogItemId;
             entity.SortOrder = 0;
             entity.IsActive = true;
             entity.Path = node.Path;
@@ -434,71 +317,12 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         return parent;
     }
 
-    private async Task RequireLegalEntityAsync(
-        Guid orgId,
-        Guid? legalEntityId,
-        bool requireActive,
-        CancellationToken cancellationToken)
-    {
-        if (legalEntityId is not Guid value)
-            return;
-
-        var entity = await FindLegalRequiredAsync(value, cancellationToken).ConfigureAwait(false);
-        if (entity.OrgId != orgId || (requireActive && !entity.IsActive))
-            throw new BadRequestException(OrgStructureErrorCode.InvalidLegalEntity);
-    }
-
-    private async Task RequireJobTitleAsync(Guid orgId, Guid? jobTitleId, CancellationToken cancellationToken)
-    {
-        if (jobTitleId is not Guid value)
-            return;
-
-        var entity = await FindJobRequiredAsync(value, cancellationToken).ConfigureAwait(false);
-        if (entity.OrgId != orgId)
-            throw new BadRequestException(OrgStructureErrorCode.InvalidInput);
-    }
-
-    private static void EnsureReportsTo(
-        IReadOnlyList<TPosition> positions,
-        Guid selfId,
-        Guid? reportsToId,
-        Guid orgId)
-    {
-        if (reportsToId is not Guid cursor)
-            return;
-        if (cursor == selfId)
-            throw new BadRequestException(OrgStructureErrorCode.InvalidReportsTo);
-
-        var guard = 0;
-        while (true)
-        {
-            var current = positions.FirstOrDefault(position => position.Id == cursor);
-            if (current is null || current.OrgId != orgId)
-                throw new BadRequestException(OrgStructureErrorCode.InvalidReportsTo);
-            if (current.ReportsToPositionId is not Guid next)
-                return;
-            if (next == selfId)
-                throw new BadRequestException(OrgStructureErrorCode.InvalidReportsTo);
-            cursor = next;
-            if (++guard > 64)
-                throw new BadRequestException(OrgStructureErrorCode.InvalidReportsTo);
-        }
-    }
-
     private async Task<TUnit> FindUnitRequiredAsync(Guid id, CancellationToken cancellationToken) =>
         await _store.FindUnitAsync(id, cancellationToken).ConfigureAwait(false)
         ?? throw new NotFoundException(OrgStructureErrorCode.NotFound);
 
     private async Task<TLegalEntity> FindLegalRequiredAsync(Guid id, CancellationToken cancellationToken) =>
         await _store.FindLegalEntityAsync(id, cancellationToken).ConfigureAwait(false)
-        ?? throw new NotFoundException(OrgStructureErrorCode.NotFound);
-
-    private async Task<TJobTitle> FindJobRequiredAsync(Guid id, CancellationToken cancellationToken) =>
-        await _store.FindJobTitleAsync(id, cancellationToken).ConfigureAwait(false)
-        ?? throw new NotFoundException(OrgStructureErrorCode.NotFound);
-
-    private async Task<TPosition> FindPositionRequiredAsync(Guid id, CancellationToken cancellationToken) =>
-        await _store.FindPositionAsync(id, cancellationToken).ConfigureAwait(false)
         ?? throw new NotFoundException(OrgStructureErrorCode.NotFound);
 
     private static void RewritePaths(IReadOnlyList<TUnit> units, TUnit node, string newPath)
@@ -552,10 +376,6 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
             unit.Id = Guid.NewGuid();
         else if (entity is ILegalEntityEntity legal)
             legal.Id = Guid.NewGuid();
-        else if (entity is IJobTitleEntity job)
-            job.Id = Guid.NewGuid();
-        else if (entity is IPositionEntity position)
-            position.Id = Guid.NewGuid();
         return entity;
     }
 
@@ -585,12 +405,10 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         return trimmed;
     }
 
-    private static string NormalizeUnitType(string? value)
+    private static void ValidateUnitTypeCatalogItemId(Guid value)
     {
-        var trimmed = value?.Trim() ?? string.Empty;
-        if (trimmed.Length == 0 || trimmed.Length > OrgStructureLimits.UnitTypeMaxLength)
+        if (value == Guid.Empty)
             throw new BadRequestException(OrgStructureErrorCode.InvalidInput);
-        return trimmed;
     }
 
     private static IReadOnlyList<TUnit> OrderUnitsForList(IEnumerable<TUnit> rows)
@@ -634,10 +452,10 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         ParentId = entity.ParentId,
         Code = entity.Code,
         Name = entity.Name,
-        UnitType = entity.UnitType,
+        UnitTypeCatalogItemId = entity.UnitTypeCatalogItemId,
         SortOrder = entity.SortOrder,
         IsActive = entity.IsActive,
-        LegalEntityId = entity.LegalEntityId,
+        BusinessProfileId = entity.BusinessProfileId,
         Path = entity.Path,
     };
 
@@ -648,24 +466,6 @@ public sealed class OrgStructureManager<TUnit, TLegalEntity, TJobTitle, TPositio
         Code = entity.Code,
         Name = entity.Name,
         TaxId = entity.TaxId,
-        IsActive = entity.IsActive,
-    };
-
-    private static JobTitleDescriptor ToJob(TJobTitle entity) => new()
-    {
-        Id = entity.Id,
-        OrgId = entity.OrgId,
-        Code = entity.Code,
-        Name = entity.Name,
-    };
-
-    private static PositionDescriptor ToPosition(TPosition entity) => new()
-    {
-        Id = entity.Id,
-        OrgId = entity.OrgId,
-        OrganizationalUnitId = entity.OrganizationalUnitId,
-        JobTitleId = entity.JobTitleId,
-        ReportsToPositionId = entity.ReportsToPositionId,
         IsActive = entity.IsActive,
     };
 }

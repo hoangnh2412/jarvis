@@ -28,4 +28,10 @@ public class SettingErrorCode : IErrorCode
 
     [Display(Description = "Giá trị cấu hình không hợp lệ theo kiểu đã định nghĩa")]
     public const string InvalidValue = "98107";
+
+    [Display(Description = "Thiếu nhóm cấu hình (group).")]
+    public const string GroupRequired = "98108";
+
+    [Display(Description = "Hệ thống chưa xác định được tổ chức đang thao tác")]
+    public const string OrgRequired = "98109";
 }

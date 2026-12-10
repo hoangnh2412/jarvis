@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "docgraph": {
+      "command": "node",
+      "args": ["D:\\Working\\Personal\\minipower\\src\\core\\docgraph\\mcp\\server.js"],
+      "env": {
+        "DOCGRAPH_ROOT": "D:\\Working\\LLA\\platform"
+      }
+    }
+  }
+}

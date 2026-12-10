@@ -30,6 +30,6 @@ public sealed class TemplateFileResolverTests
         var sut = new TemplateFileResolver(Options.Create(new ExcelEngineOptions { TemplateFilesRoot = Path.GetTempPath() }));
         var ex = await Assert.ThrowsAsync<InvalidTemplateException>(() =>
             sut.WriteAsync(Guid.Empty, "CODE", "f.xlsx", [1]));
-        Assert.Equal(EngineMessages.TenantRequired, ex.Message);
+        Assert.Equal(EngineMessages.TenantRequired, ex.SystemMessage);
     }
 }

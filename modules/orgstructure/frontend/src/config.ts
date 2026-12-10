@@ -1,5 +1,5 @@
 export type OrgStructureConfig = {
-  /** Khóa localStorage giữ access token. Mặc định `platform.accessToken`. */
+  /** Khóa localStorage giữ access token. Mặc định `jarvis.app.access_token`. */
   tokenStorageKey?: string
   /** Header phạm vi host gắn vào request của package (tenant/org đang làm việc). */
   getScopeHeaders?: () => Record<string, string>
@@ -8,7 +8,7 @@ export type OrgStructureConfig = {
 }
 
 const DEFAULT_CONFIG: Required<Omit<OrgStructureConfig, 'getScopeHeaders' | 'beforeRequest'>> = {
-  tokenStorageKey: 'platform.accessToken',
+  tokenStorageKey: 'jarvis.app.access_token',
 }
 
 let current: OrgStructureConfig = {}

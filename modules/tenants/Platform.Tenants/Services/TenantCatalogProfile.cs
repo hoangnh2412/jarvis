@@ -1,4 +1,5 @@
 using Platform.DDD.Domain.Services;
+using Platform.DDD.Domain.Shared.Enums;
 
 namespace Platform.Tenants.Services;
 
@@ -13,5 +14,9 @@ public sealed class TenantCatalogProfile : ICurrentTenantIdentity
 
     public Guid? ParentId { get; init; }
 
-    public bool IsActive { get; init; }
+    /// <summary>Mức khoá riêng của tenant.</summary>
+    public CatalogLockLevel LockLevel { get; init; }
+
+    /// <summary>Mức khoá thật (gộp chuỗi tenant cha).</summary>
+    public CatalogLockLevel EffectiveLockLevel { get; init; }
 }

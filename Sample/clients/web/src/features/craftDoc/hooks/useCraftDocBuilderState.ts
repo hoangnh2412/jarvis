@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getErrorMessage } from '@platform/core'
 import { getDefaultFieldValuesMap } from '../constants'
 import {
   addFieldToDocument,
@@ -186,9 +187,7 @@ export function useCraftDocBuilderState(options: UseCraftDocBuilderStateOptions 
       return parsedFieldsRef.current[template.id] ?? []
     } catch (error) {
       setStatus('error')
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Unable to analyze template fields.',
-      )
+      setErrorMessage(getErrorMessage(error, 'Unable to analyze template fields.'))
       return []
     }
   }, [syncTemplateFields])
@@ -237,11 +236,7 @@ export function useCraftDocBuilderState(options: UseCraftDocBuilderStateOptions 
       } catch (error) {
         if (!cancelled) {
           setStatus('error')
-          setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'Unable to preview this document.',
-          )
+          setErrorMessage(getErrorMessage(error, 'Unable to preview this document.'))
         }
       }
     }
@@ -281,9 +276,7 @@ export function useCraftDocBuilderState(options: UseCraftDocBuilderStateOptions 
       setCurrentPage(1)
     } catch (error) {
       setStatus('error')
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Unable to preview this document.',
-      )
+      setErrorMessage(getErrorMessage(error, 'Unable to preview this document.'))
     }
   }, [activeTemplateId, buildPreviewBlob, parseTemplateFields, previewMode])
 
@@ -544,9 +537,7 @@ export function useCraftDocBuilderState(options: UseCraftDocBuilderStateOptions 
       return template
     } catch (error) {
       setStatus('error')
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Unable to upload this document.',
-      )
+      setErrorMessage(getErrorMessage(error, 'Unable to upload this document.'))
       return null
     }
   }, [applyUploadedTemplate])

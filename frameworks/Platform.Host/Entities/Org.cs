@@ -1,3 +1,4 @@
+using Platform.DDD.Domain.Shared.Enums;
 using Platform.Orgs;
 
 namespace Platform.Host.Entities;
@@ -14,5 +15,5 @@ public sealed class Org : IOrgManagementEntity
 
     public string Name { get; set; } = string.Empty;
 
-    public bool IsActive { get; set; } = true;
+    public CatalogLockLevel LockLevel { get; set; } = CatalogLockLevel.None;
 }

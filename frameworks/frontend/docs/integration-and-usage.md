@@ -528,10 +528,13 @@ Chi tiết từng feature: xem tài liệu riêng trong [README.md](./README.md)
 Kit axios normalize lỗi:
 
 ```ts
-// response interceptor → reject { Status, Message }
+// response interceptor → reject toHttpError(error):
+//   body JSON (kể cả Blob JSON) → { ...bodyBackend, status }
+//   body rỗng / không phải JSON → { status }
+//   không có response           → { status: 0, Message: 'Không thể kết nối tới máy chủ' }
 ```
 
-Page kit hiển thị toast qua `notify.error(getErrorMessage(err))`. Host app có thể bắt thêm trong `callback.onError`.
+Page kit hiển thị toast qua `notify.error(getErrorMessage(err, fallback))` — nguyên văn `[code] message` của backend, **không bọc lại**. Thiếu message ⇒ reason phrase của HTTP status (`[HTTP 502] Bad Gateway`). `fallback` chỉ dùng cho lỗi không phải HTTP. Client riêng (axios khác, `fetch`) reject theo cùng hình dạng — axios dùng `toHttpError`. Host app có thể bắt thêm trong `callback.onError`.
 
 ---
 

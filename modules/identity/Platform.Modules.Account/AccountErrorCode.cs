@@ -12,10 +12,10 @@ public class AccountErrorCode : IErrorCode
     [Display(Description = "Tài khoản đã bị khóa.")]
     public const string AccountLocked = "98002";
 
-    [Display(Description = "Tenant không tồn tại hoặc đã ngừng hoạt động.")]
+    [Display(Description = "Tenant không tồn tại.")]
     public const string TenantUnavailable = "98003";
 
-    [Display(Description = "Organization không tồn tại hoặc đã ngừng hoạt động.")]
+    [Display(Description = "Organization không tồn tại trong tenant.")]
     public const string OrgUnavailable = "98004";
 
     [Display(Description = "Refresh token không hợp lệ hoặc đã hết hạn.")]
@@ -44,4 +44,21 @@ public class AccountErrorCode : IErrorCode
 
     [Display(Description = "Tài khoản không thuộc tầng platform.")]
     public const string NotPlatformAccount = "98013";
+    [Display(Description = "Tenant đang bị khóa, không đăng nhập được.")]
+    public const string TenantLocked = "98014";
+
+    [Display(Description = "Organization đang bị khóa, không đăng nhập được.")]
+    public const string OrgLocked = "98015";
+
+    [Display(Description = "Chưa chọn tenant để đăng nhập.")]
+    public const string LoginTenantRequired = "98016";
+
+    [Display(Description = "Chưa chọn organization để đăng nhập.")]
+    public const string LoginOrgRequired = "98017";
+
+    [Display(Description = "Phien khong tim thay hoac da bi thu hoi.")]
+    public const string SessionNotFound = "98018";
+
+    [Display(Description = "Khong co quyen thu hoi phien cua nguoi dung khac.")]
+    public const string SessionForbidden = "98019";
 }

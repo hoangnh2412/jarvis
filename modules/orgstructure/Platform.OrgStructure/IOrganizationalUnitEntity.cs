@@ -1,4 +1,4 @@
-using Platform.DDD.Domain.Entities;
+﻿using Platform.DDD.Domain.Entities;
 
 namespace Platform.OrgStructure;
 
@@ -15,13 +15,13 @@ public interface IOrganizationalUnitEntity : IEntity<Guid>
 
     string Name { get; set; }
 
-    string UnitType { get; set; }
+    Guid UnitTypeCatalogItemId { get; set; }
 
     int SortOrder { get; set; }
 
     bool IsActive { get; set; }
 
-    Guid? LegalEntityId { get; set; }
+    Guid? BusinessProfileId { get; set; }
 
     string Path { get; set; }
 }

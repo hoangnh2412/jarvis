@@ -24,8 +24,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\tenants\Platform.Tenants\Platform.Tenants.csproj" />
     <ProjectReference Include="..\Platform.Orgs.Abstractions\Platform.Orgs.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Authentication\Platform.Authentication.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.DDD.Domain\Platform.DDD.Domain.csproj" />
     <ProjectReference Include="..\..\..\frameworks\Platform.DDD.Domain.Shared\Platform.DDD.Domain.Shared.csproj" />
+    <ProjectReference Include="..\..\..\frameworks\Platform.Permissions.Abstractions\Platform.Permissions.Abstractions.csproj" />
   </ItemGroup>
 
 </Project>

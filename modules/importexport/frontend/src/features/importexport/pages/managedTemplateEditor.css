@@ -1,0 +1,81 @@
+.template-entity-select-trigger input[aria-expanded='false']:not(:placeholder-shown):not(:disabled) {
+  color: #2563eb;
+}
+
+.template-entity-select-popup [role='option'][aria-selected='true'] {
+  background-color: #dbeafe !important;
+  color: #2563eb !important;
+}
+
+.template-entity-select-popup [role='option'][aria-selected='true'].is-active {
+  background-color: #bfdbfe !important;
+  color: #1d4ed8 !important;
+}
+
+.template-stored-file-upload {
+  border: 1px dashed #c7d7ea;
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.template-stored-file-upload .kit-file-upload__dropzone {
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+}
+
+.template-stored-file-upload .kit-file-upload__dropzone-icon,
+.template-stored-file-upload .kit-file-upload__dropzone-hint,
+.template-stored-file-upload .kit-file-upload__dropzone-limits {
+  display: none;
+}
+
+.template-stored-file-upload .kit-file-upload__dropzone-title {
+  margin: 0;
+  color: #2563eb;
+}
+
+.template-required-mappings th:nth-child(1)::after,
+.template-required-mappings th:nth-child(2)::after {
+  content: ' *';
+  color: #dc2626;
+}
+
+.template-required-mappings input[aria-readonly='true'] {
+  background: #e5e7eb;
+  border-color: #cbd5e1;
+  color: #334155;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.template-editor-form input[aria-invalid='true'] {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 1px rgb(239 68 68 / 15%);
+}
+
+.template-editor-form input[aria-invalid='true']:focus {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 3px rgb(239 68 68 / 20%);
+}
+
+.template-editor-form .template-file-upload-invalid .kit-file-upload__dropzone,
+.template-editor-form .template-file-upload-invalid.template-stored-file-upload,
+.template-editor-form .template-mappings-invalid > * {
+  border-color: #ef4444 !important;
+}
+
+.template-editor-form .template-file-upload-invalid .kit-file-upload__dropzone:focus-visible {
+  box-shadow: 0 0 0 3px rgb(239 68 68 / 20%);
+}
+
+.template-required-mappings td[data-field-error]::after {
+  content: attr(data-field-error);
+  display: block;
+  margin-top: 4px;
+  color: #dc2626;
+  font-size: 12px;
+  line-height: 16px;
+}

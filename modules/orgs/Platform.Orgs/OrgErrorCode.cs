@@ -15,7 +15,7 @@ public class OrgErrorCode : IErrorCode
     [Display(Description = "Mã organization đã tồn tại trong tenant")]
     public const string CodeAlreadyExists = "98303";
 
-    [Display(Description = "Organization đã vô hiệu hóa")]
+    [Display(Description = "Organization đang bị khóa")]
     public const string Inactive = "98304";
 
     [Display(Description = "Dữ liệu organization không hợp lệ")]
@@ -26,4 +26,10 @@ public class OrgErrorCode : IErrorCode
 
     [Display(Description = "Organization cha không hợp lệ")]
     public const string InvalidParent = "98307";
+
+    [Display(Description = "InitialAdmin is required.")]
+    public const string InitialAdminRequired = "98308";
+
+    [Display(Description = "Mã organization không đổi sau khi tạo")]
+    public const string CodeImmutable = "98309";
 }

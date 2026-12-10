@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Platform.Authorization.Abstractions;
 using Platform.DDD.Domain.Services;
@@ -7,6 +7,7 @@ using Platform.Modules.Account.Abstractions;
 using Platform.Modules.IdentityAdmin.Abstractions;
 using Platform.Modules.IdentityAdmin.Authorization;
 using Platform.Modules.IdentityAdmin.Services;
+using Platform.OrgStructure;
 using Platform.OrgStructure.Models;
 using Platform.OrgStructure.Services;
 using Platform.Orgs.Services;
@@ -46,11 +47,12 @@ public sealed class UserOrgScopeService(
         var roles = await ResolveRolesAsync(principal, user, cancellationToken).ConfigureAwait(false);
         var account = await BuildAccountAsync(userId, principal, user, cancellationToken).ConfigureAwait(false);
         var permissionCodes = grantedSet.OrderBy(code => code, StringComparer.Ordinal).ToArray();
+        var grantedModules = ExtractGrantedModules(grantedSet);
 
         var anchor = await ResolveAnchorUnitAsync(userId, principal, cancellationToken).ConfigureAwait(false);
         if (anchor is null)
         {
-            return new AccountMeResponseDto(permissionCodes, roles, null, [], account);
+            return new AccountMeResponseDto(permissionCodes, roles, grantedModules, null, [], account);
         }
 
         var descendants = await structure.GetDescendantsAsync(anchor.Id, cancellationToken).ConfigureAwait(false);
@@ -59,10 +61,10 @@ public sealed class UserOrgScopeService(
             .OrderBy(unit => unit.Path, StringComparer.Ordinal)
             .Select(ToDto)
             .ToArray();
-        return new AccountMeResponseDto(permissionCodes, roles, ToDto(anchor), units, account);
+        return new AccountMeResponseDto(permissionCodes, roles, grantedModules, ToDto(anchor), units, account);
     }
 
-    public async Task<UserOrgScopeUpdateOutcome> SetUserScopeAsync(
+    public async Task<UserOrgScopeResultDto> SetUserScopeAsync(
         Guid userId,
         Guid? organizationalUnitId,
         CancellationToken cancellationToken = default)
@@ -70,11 +72,11 @@ public sealed class UserOrgScopeService(
         var tenantId = await currentTenant.GetIdAsync(cancellationToken).ConfigureAwait(false);
         var orgId = await currentOrg.GetIdAsync(cancellationToken).ConfigureAwait(false);
         if (tenantId is null || tenantId == Guid.Empty || orgId is null || orgId == Guid.Empty)
-            return new UserOrgScopeUpdateOutcome(UserOrgScopeUpdateStatus.ScopeMissing);
+            throw new ForbiddenException(OrgStructureErrorCode.WorkingScopeMissing);
 
         var user = await realmUsers.FindByIdAsync(userId, cancellationToken).ConfigureAwait(false);
         if (user is null)
-            return new UserOrgScopeUpdateOutcome(UserOrgScopeUpdateStatus.NotFound);
+            throw new NotFoundException(AccountErrorCode.UserNotFound);
 
         string? unitType = null;
         string? path = null;
@@ -87,10 +89,10 @@ public sealed class UserOrgScopeService(
                 cancellationToken).ConfigureAwait(false);
             var unit = units.FirstOrDefault(item => item.Id == unitId);
             if (unit is null)
-                return new UserOrgScopeUpdateOutcome(UserOrgScopeUpdateStatus.NotFound);
-            unitType = unit.UnitType;
+                throw new NotFoundException(OrgStructureErrorCode.UnitNotFound);
+            unitType = unit.UnitTypeCatalogItemId.ToString();
             path = unit.Path;
-            legalEntityId = unit.LegalEntityId?.ToString();
+            legalEntityId = unit.BusinessProfileId?.ToString();
             resolvedUnitId = unit.Id;
         }
 
@@ -104,14 +106,12 @@ public sealed class UserOrgScopeService(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return new UserOrgScopeUpdateOutcome(
-            UserOrgScopeUpdateStatus.Updated,
-            new UserOrgScopeResultDto(
-                user.Id,
-                user.OrganizationalUnitId,
-                user.UnitType,
-                legalEntityId,
-                path));
+        return new UserOrgScopeResultDto(
+            user.Id,
+            user.OrganizationalUnitId,
+            user.UnitType,
+            legalEntityId,
+            path);
     }
 
     /// <summary>Đơn vị neo của user: claim OrganizationalUnitId trước, cột trên user sau.</summary>
@@ -191,11 +191,11 @@ public sealed class UserOrgScopeService(
     {
         var principal = httpContextAccessor.HttpContext?.User;
         if (principal?.Identity?.IsAuthenticated != true)
-            throw new BusinessException(AccountErrorCode.SessionInvalid);
+            throw new UnauthorizedException(AccountErrorCode.SessionInvalid);
 
         var raw = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!Guid.TryParse(raw, out var userId))
-            throw new BusinessException(AccountErrorCode.SessionInvalid);
+            throw new UnauthorizedException(AccountErrorCode.SessionInvalid);
 
         return (userId, principal);
     }
@@ -210,8 +210,29 @@ public sealed class UserOrgScopeService(
             granted.Add(descriptor.Code);
     }
 
+    /// <summary>
+    /// Derive danh sách module prefix từ permissions đã grant, dùng catalog để chỉ chấp nhận code hợp lệ.
+    /// Wildcard đã expand trước → admin tự nhiên có tất cả module.
+    /// </summary>
+    private IReadOnlyList<string> ExtractGrantedModules(HashSet<string> grantedSet)
+    {
+        return permissionCatalog.GetAllPermissions()
+            .Where(d => grantedSet.Contains(d.Code))
+            .Select(d => ExtractModulePrefix(d.Code))
+            .Where(prefix => prefix is not null)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(m => m, StringComparer.Ordinal)
+            .ToArray()!;
+    }
+
+    private static string? ExtractModulePrefix(string code)
+    {
+        var dot = code.IndexOf('.');
+        return dot > 0 ? code[..dot] : null;
+    }
+
     private static AccountMeOrgUnitDto ToDto(OrganizationalUnitDescriptor unit) =>
-        new(unit.Id, unit.Code, unit.Name, unit.UnitType, unit.Path);
+        new(unit.Id, unit.Code, unit.Name, unit.UnitTypeCatalogItemId.ToString(), unit.Path);
 
     private static string? BlankToNull(string? value)
     {

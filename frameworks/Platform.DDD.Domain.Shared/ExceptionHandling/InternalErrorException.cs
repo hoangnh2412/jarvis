@@ -17,7 +17,7 @@ public class InternalErrorException : BusinessException
         string code,
         string? systemMessage = null,
         Exception? innerException = null)
-        : base(code, ErrorCodeHelper.GetMessage(code), systemMessage, innerException)
+        : base(code, systemMessage, innerException)
     {
         HResult = int.Parse(code);
         Code = code;

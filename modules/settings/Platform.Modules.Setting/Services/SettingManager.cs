@@ -14,18 +14,8 @@ namespace Platform.Modules.Setting.Services;
 
 /// <summary>
 /// Triển khai mặc định của <see cref="ISettingManager"/>.
-/// Kết hợp Library (definition) + cache Tenant+Group + mã hóa at-rest + CRUD qua Unit of Work.
+/// Hỗ trợ 3 phạm vi: Platform / Tenant / Org (SET-BR-001) với fallback chain (SET-BR-015).
 /// </summary>
-/// <remarks>
-/// Quy ước quan trọng:
-/// <list type="bullet">
-/// <item>Đọc cache theo thứ tự Memory → Redis (distributed) → DB; chỉ cache theo Group (không cache theo Key).</item>
-/// <item>Cache lưu đúng giá trị persisted (ciphertext với secret) — không cache plaintext.</item>
-/// <item><c>DefaultValue</c> luôn lấy từ Library (in-memory), không persist/cache riêng.</item>
-/// <item>Caller luôn nhận plaintext sau khi decrypt.</item>
-/// <item>Host phải có tenant context qua <see cref="ICurrentTenant{TTenant}"/> trước mọi thao tác đọc/ghi.</item>
-/// </list>
-/// </remarks>
 /// <typeparam name="TSetting">Entity concrete của host (implement <see cref="ISettingEntity"/>).</typeparam>
 /// <typeparam name="TUnitOfWork">Unit of Work host cung cấp repository.</typeparam>
 /// <typeparam name="TTenant">Profile tenant của host (implement <see cref="ICurrentTenantIdentity"/>).</typeparam>
@@ -34,7 +24,6 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
     where TUnitOfWork : class, IUnitOfWork
     where TTenant : class, ICurrentTenantIdentity
 {
-    /// <summary>Tên cố định trong <c>Cache:Items</c> — host phải khai báo entry này.</summary>
     private const string CacheItemName = "Setting";
 
     private readonly TUnitOfWork _unitOfWork;
@@ -42,17 +31,17 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
     private readonly ISettingDefinitionRegistry _registry;
     private readonly ICacheService _cache;
     private readonly EncryptionOptions _encryptionOptions;
+    private readonly ISettingScope _scope;
 
-    /// <summary>
-    /// Tạo manager với các phụ thuộc: UoW, current tenant, Library, cache, encryption options.
-    /// </summary>
     public SettingManager(
         TUnitOfWork unitOfWork,
         ICurrentTenant<TTenant> currentTenant,
         ISettingDefinitionRegistry registry,
         ICacheService cache,
-        IOptions<EncryptionOptions> encryptionOptions)
+        IOptions<EncryptionOptions> encryptionOptions,
+        ISettingScope? scope = null)
     {
+        _scope = scope ?? new TenantSettingScope();
         _unitOfWork = unitOfWork;
         _currentTenant = currentTenant;
         _registry = registry;
@@ -64,45 +53,45 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
 
     public IReadOnlyList<SettingDefinition> GetDefinitions(string? group = null) => _registry.GetSettings(group);
 
+    // ───────────────────── Read ─────────────────────
+
     public async Task<SettingModel?> GetAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
         var definition = _registry.GetSetting(key);
         var canonicalKey = definition?.Key ?? key;
-        var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        var (tenantId, orgId) = await ResolveScopeContextAsync(cancellationToken).ConfigureAwait(false);
 
-        // Có definition → lấy từ snapshot Group (Memory → Redis → DB), rồi tìm Key trong list.
         if (definition is not null)
         {
-            var persistedGroup = await GetPersistedGroupAsync(tenantId, definition.Group, cancellationToken)
+            // Fallback chain (SET-BR-015): Org → Tenant → Platform → null
+            return await GetWithFallbackAsync(tenantId, orgId, definition, canonicalKey, cancellationToken)
                 .ConfigureAwait(false);
-            var persisted = persistedGroup.FirstOrDefault(x =>
-                string.Equals(x.Key, canonicalKey, StringComparison.OrdinalIgnoreCase));
-            return persisted is null ? null : ToPlaintextModel(persisted, definition);
         }
 
-        // Key chưa đăng ký Library — đọc DB trực tiếp, không cache theo Key.
+        // Key chưa đăng ký Library — đọc DB trực tiếp.
         var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TSetting>>(cancellationToken).ConfigureAwait(false);
-        var entity = (await repo.ListAsync(x => x.Key == canonicalKey, cancellationToken).ConfigureAwait(false))
+        var entity = (await repo.ListAsync(x => x.Key == canonicalKey && x.OrgId == orgId, cancellationToken).ConfigureAwait(false))
             .FirstOrDefault();
         return entity is null ? null : ToModel(entity);
     }
 
-    public async Task<IReadOnlyList<SettingModel>> GetByGroupAsync(string group, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(group);
+    public async Task<SettingModel> GetRequiredAsync(string key, CancellationToken cancellationToken = default) =>
+        await GetAsync(key, cancellationToken).ConfigureAwait(false)
+        ?? throw new NotFoundException(SettingErrorCode.NotFound, $"Setting '{key}' was not found.");
 
-        var canonicalGroup = ResolveCanonicalGroup(group);
+    public async Task<IReadOnlyList<SettingModel>> GetByGroupAsync(string? group, CancellationToken cancellationToken = default)
+    {
+        var canonicalGroup = ResolveCanonicalGroup(RequireGroup(group));
         var definitions = _registry.GetSettings(canonicalGroup);
         if (definitions.Count == 0)
             return Array.Empty<SettingModel>();
 
-        var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
-        var persisted = await GetPersistedGroupAsync(tenantId, canonicalGroup, cancellationToken).ConfigureAwait(false);
+        var (tenantId, orgId) = await ResolveScopeContextAsync(cancellationToken).ConfigureAwait(false);
+        var persisted = await GetPersistedGroupAsync(tenantId, orgId, canonicalGroup, cancellationToken).ConfigureAwait(false);
         var byKey = persisted.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
 
-        // Library là source of truth: chỉ trả Key còn đăng ký, metadata lấy từ definition.
         return definitions
             .Where(d => byKey.ContainsKey(d.Key))
             .Select(d => ToPlaintextModel(byKey[d.Key], d))
@@ -110,63 +99,55 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
             .ToList();
     }
 
-    public async Task<IReadOnlyList<SettingFormItemModel>> GetFormAsync(string group, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<SettingFormItemModel>> GetFormAsync(string? group, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(group);
-
-        var canonicalGroup = ResolveCanonicalGroup(group);
+        var canonicalGroup = ResolveCanonicalGroup(RequireGroup(group));
         var definitions = _registry.GetSettings(canonicalGroup);
         if (definitions.Count == 0)
             throw new NotFoundException(SettingErrorCode.DefinitionNotFound, $"Setting group '{group}' has no registered definitions.");
 
-        var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
-        // Cache chỉ giữ row persisted (ciphertext); metadata + DefaultValue luôn merge từ Library.
-        var persisted = await GetPersistedGroupAsync(tenantId, canonicalGroup, cancellationToken).ConfigureAwait(false);
-        var byKey = persisted.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
+        var (tenantId, orgId) = await ResolveScopeContextAsync(cancellationToken).ConfigureAwait(false);
+
+        // Load persisted values at current scope.
+        var currentPersisted = await GetPersistedGroupAsync(tenantId, orgId, canonicalGroup, cancellationToken).ConfigureAwait(false);
+        var currentByKey = currentPersisted.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
+
+        // Load fallback scopes for inherited values (SET-BR-015).
+        Dictionary<string, SettingModel>? tenantByKey = null;
+        Dictionary<string, SettingModel>? platformByKey = null;
+
+        if (_scope.Level == SettingScopeLevel.Org)
+        {
+            var tenantPersisted = await GetPersistedGroupAsync(tenantId, null, canonicalGroup, cancellationToken).ConfigureAwait(false);
+            tenantByKey = tenantPersisted.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
+        }
+
+        if (_scope.Level == SettingScopeLevel.Org || _scope.Level == SettingScopeLevel.Tenant)
+        {
+            var platformPersisted = await GetPersistedGroupAsync(PlatformSettingScope.TenantId, null, canonicalGroup, cancellationToken).ConfigureAwait(false);
+            platformByKey = platformPersisted.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
+        }
 
         var result = new List<SettingFormItemModel>(definitions.Count);
         foreach (var definition in definitions)
         {
-            if (byKey.TryGetValue(definition.Key, out var persistedModel))
+            if (currentByKey.TryGetValue(definition.Key, out var persistedModel))
             {
                 var model = ToPlaintextModel(persistedModel, definition);
-                result.Add(new SettingFormItemModel
-                {
-                    Group = definition.Group,
-                    Key = definition.Key,
-                    Name = definition.Name,
-                    Type = definition.Type,
-                    Options = definition.Options,
-                    Description = definition.Description,
-                    DefaultValue = definition.DefaultValue,
-                    IsReadOnly = definition.IsReadOnly,
-                    IsEncrypted = definition.IsEncrypted,
-                    Value = model.Value,
-                    IsPersisted = true,
-                });
+                result.Add(BuildFormItem(definition, model.Value, isPersisted: true, inheritedFrom: null));
             }
             else
             {
-                // Chưa có row → hiển thị DefaultValue từ Library, đánh dấu chưa persist.
-                result.Add(new SettingFormItemModel
-                {
-                    Group = definition.Group,
-                    Key = definition.Key,
-                    Name = definition.Name,
-                    Type = definition.Type,
-                    Options = definition.Options,
-                    Description = definition.Description,
-                    DefaultValue = definition.DefaultValue,
-                    IsReadOnly = definition.IsReadOnly,
-                    IsEncrypted = definition.IsEncrypted,
-                    Value = definition.DefaultValue ?? string.Empty,
-                    IsPersisted = false,
-                });
+                // Fallback: Tenant → Platform → DefaultValue
+                var (value, inheritedFrom) = ResolveFallbackValue(definition, tenantByKey, platformByKey);
+                result.Add(BuildFormItem(definition, value, isPersisted: false, inheritedFrom: inheritedFrom));
             }
         }
 
         return result;
     }
+
+    // ───────────────────── Write ─────────────────────
 
     public async Task<SettingModel> CreateAsync(string key, string? value = null, CancellationToken cancellationToken = default)
     {
@@ -176,11 +157,10 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
             ?? throw new NotFoundException(SettingErrorCode.DefinitionNotFound, $"Setting definition '{key}' is not registered.");
 
         var canonicalKey = definition.Key;
-        var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        var (tenantId, orgId) = await ResolveScopeContextAsync(cancellationToken).ConfigureAwait(false);
         var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TSetting>>(cancellationToken).ConfigureAwait(false);
 
-        // Kiểm tra trùng Key trước khi insert (unique index host vẫn là lớp bảo vệ cuối).
-        if (await repo.AnyAsync(x => x.Key == canonicalKey, cancellationToken).ConfigureAwait(false))
+        if (await repo.AnyAsync(x => x.Key == canonicalKey && x.OrgId == orgId, cancellationToken).ConfigureAwait(false))
             throw new ConflictException(SettingErrorCode.KeyAlreadyExists, $"Setting key '{canonicalKey}' already exists.");
 
         var plaintext = value ?? definition.DefaultValue ?? string.Empty;
@@ -190,6 +170,7 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         var entity = CreateEntity();
         entity.Id = Guid.CreateVersion7();
         entity.TenantId = tenantId;
+        entity.OrgId = orgId;
         ApplyDefinitionMetadata(entity, definition);
         entity.Value = PersistValue(plaintext, definition);
 
@@ -200,8 +181,7 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         }
         catch (Exception)
         {
-            // Race với request khác: unique index thắng → chuẩn hóa thành ConflictException.
-            if (await repo.AnyAsync(x => x.Key == canonicalKey, cancellationToken).ConfigureAwait(false))
+            if (await repo.AnyAsync(x => x.Key == canonicalKey && x.OrgId == orgId, cancellationToken).ConfigureAwait(false))
             {
                 throw new ConflictException(
                     SettingErrorCode.KeyAlreadyExists,
@@ -210,7 +190,7 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
             throw;
         }
 
-        await InvalidateGroupCacheAsync(tenantId, definition.Group, cancellationToken).ConfigureAwait(false);
+        await InvalidateGroupCacheAsync(tenantId, orgId, definition.Group, cancellationToken).ConfigureAwait(false);
         return ToModel(entity, definition);
     }
 
@@ -226,11 +206,9 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         }
         catch (ConflictException)
         {
-            // Request khác đã tạo cùng Key — đọc lại row thắng race, không ném lỗi cho caller.
             var createdByOther = await GetAsync(key, cancellationToken).ConfigureAwait(false);
             if (createdByOther is not null)
                 return createdByOther;
-
             throw;
         }
     }
@@ -240,18 +218,16 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(value);
 
-        // Key phải còn trong Library — không cho cập nhật orphan row khi definition đã bị gỡ.
         var definition = _registry.GetSetting(key)
             ?? throw new NotFoundException(SettingErrorCode.DefinitionNotFound, $"Setting definition '{key}' is not registered.");
 
         var canonicalKey = definition.Key;
-        var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        var (tenantId, orgId) = await ResolveScopeContextAsync(cancellationToken).ConfigureAwait(false);
         var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TSetting>>(cancellationToken).ConfigureAwait(false);
-        var entity = await repo.GetByIdAsync(x => x.Key == canonicalKey, cancellationToken).ConfigureAwait(false)
+        var entity = await repo.GetByIdAsync(x => x.Key == canonicalKey && x.OrgId == orgId, cancellationToken).ConfigureAwait(false)
             ?? throw new NotFoundException(SettingErrorCode.NotFound, $"Setting '{canonicalKey}' was not found.");
 
-        if (entity.IsReadOnly || definition.IsReadOnly)
-            throw new BadRequestException(SettingErrorCode.ReadOnly, $"Setting '{canonicalKey}' is read-only and cannot be updated.");
+        EnsureReadOnlyGuard(entity, definition, canonicalKey);
 
         EnsureSecretCanPersist(definition, value);
         SettingValueValidator.Validate(definition, value);
@@ -259,7 +235,7 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         entity.Value = PersistValue(value, definition);
         await repo.UpdateAsync(entity, cancellationToken).ConfigureAwait(false);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateGroupCacheAsync(tenantId, definition.Group, cancellationToken).ConfigureAwait(false);
+        await InvalidateGroupCacheAsync(tenantId, orgId, definition.Group, cancellationToken).ConfigureAwait(false);
 
         return ToModel(entity, definition);
     }
@@ -280,7 +256,6 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         if (definitions.Count == 0)
             throw new NotFoundException(SettingErrorCode.DefinitionNotFound, $"Setting group '{group}' has no registered definitions.");
 
-        // Validate mọi Key gửi lên thuộc đúng Group và có trong Library trước khi ghi.
         var definitionByKey = definitions.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
         foreach (var key in values.Keys)
         {
@@ -299,11 +274,10 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
             }
         }
 
-        var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        var (tenantId, orgId) = await ResolveScopeContextAsync(cancellationToken).ConfigureAwait(false);
         var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TSetting>>(cancellationToken).ConfigureAwait(false);
-        // LoadAsync (tracked) — entity bị mutate rồi SaveChanges; lọc TenantId vì entity không có global query filter.
         var existing = await repo
-            .LoadAsync(x => x.TenantId == tenantId && x.Group == canonicalGroup, cancellationToken)
+            .LoadAsync(x => x.TenantId == tenantId && x.OrgId == orgId && x.Group == canonicalGroup, cancellationToken)
             .ConfigureAwait(false);
         var existingByKey = existing.ToDictionary(x => x.Key, StringComparer.OrdinalIgnoreCase);
 
@@ -312,16 +286,12 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         foreach (var (key, value) in values)
         {
             var definition = definitionByKey[key];
-            if (definition.IsReadOnly)
-                throw new BadRequestException(SettingErrorCode.ReadOnly, $"Setting '{definition.Key}' is read-only and cannot be updated.");
 
+            EnsureReadOnlyGuard(existingByKey.GetValueOrDefault(definition.Key), definition, definition.Key);
             EnsureSecretCanPersist(definition, value);
 
             if (existingByKey.TryGetValue(definition.Key, out var entity))
             {
-                if (entity.IsReadOnly)
-                    throw new BadRequestException(SettingErrorCode.ReadOnly, $"Setting '{definition.Key}' is read-only and cannot be updated.");
-
                 SettingValueValidator.Validate(definition, value);
                 ApplyDefinitionMetadata(entity, definition);
                 entity.Value = PersistValue(value, definition);
@@ -332,10 +302,10 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
             {
                 SettingValueValidator.Validate(definition, value);
 
-                // Insert mới trong cùng transaction SaveChanges phía dưới.
                 entity = CreateEntity();
                 entity.Id = Guid.CreateVersion7();
                 entity.TenantId = tenantId;
+                entity.OrgId = orgId;
                 ApplyDefinitionMetadata(entity, definition);
                 entity.Value = PersistValue(value, definition);
                 await repo.InsertAsync(entity, cancellationToken).ConfigureAwait(false);
@@ -344,8 +314,7 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        await InvalidateGroupCacheAsync(tenantId, canonicalGroup, cancellationToken).ConfigureAwait(false);
+        await InvalidateGroupCacheAsync(tenantId, orgId, canonicalGroup, cancellationToken).ConfigureAwait(false);
 
         return results
             .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
@@ -358,85 +327,143 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
 
         var definition = _registry.GetSetting(key);
         var canonicalKey = definition?.Key ?? ResolveCanonicalKey(key);
-        var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+        var (tenantId, orgId) = await ResolveScopeContextAsync(cancellationToken).ConfigureAwait(false);
         var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TSetting>>(cancellationToken).ConfigureAwait(false);
-        var entity = await repo.GetByIdAsync(x => x.Key == canonicalKey, cancellationToken).ConfigureAwait(false)
+        var entity = await repo.GetByIdAsync(x => x.Key == canonicalKey && x.OrgId == orgId, cancellationToken).ConfigureAwait(false)
             ?? throw new NotFoundException(SettingErrorCode.NotFound, $"Setting '{canonicalKey}' was not found.");
 
-        if (entity.IsReadOnly || definition?.IsReadOnly == true)
-            throw new BadRequestException(SettingErrorCode.ReadOnly, $"Setting '{canonicalKey}' is read-only and cannot be deleted.");
+        EnsureReadOnlyGuard(entity, definition, canonicalKey);
 
         var group = definition?.Group ?? entity.Group;
         await repo.DeleteAsync(entity, cancellationToken).ConfigureAwait(false);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateGroupCacheAsync(tenantId, group, cancellationToken).ConfigureAwait(false);
+        await InvalidateGroupCacheAsync(tenantId, orgId, group, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Tạo instance entity không chạy constructor (tránh phụ thuộc <c>new()</c> / required members của host).
-    /// Các property bắt buộc được gán ngay sau đó bởi Manager.
-    /// </summary>
-    private static TSetting CreateEntity() =>
-        (TSetting)RuntimeHelpers.GetUninitializedObject(typeof(TSetting));
+    // ───────────────────── Scope resolution ─────────────────────
 
     /// <summary>
-    /// Chuẩn hóa Key theo casing đã đăng ký trong Library (nếu có).
+    /// Resolve (tenantId, orgId) dựa trên <see cref="ISettingScope.Level"/>.
+    /// Platform → reserved TenantId + SwitchDbContext; Tenant → current tenant, orgId=null; Org → current tenant + orgId.
     /// </summary>
-    private string ResolveCanonicalKey(string key)
+    private async Task<(Guid tenantId, Guid? orgId)> ResolveScopeContextAsync(CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return _registry.GetSetting(key)?.Key ?? key;
+        switch (_scope.Level)
+        {
+            case SettingScopeLevel.Platform:
+                await _unitOfWork.SwitchDbContextAsync(PlatformSettingScope.TenantId, cancellationToken).ConfigureAwait(false);
+                return (PlatformSettingScope.TenantId, null);
+
+            case SettingScopeLevel.Org:
+            {
+                var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+                var orgId = _scope.OrgId
+                    ?? throw new BadRequestException(SettingErrorCode.OrgRequired, "Org context is required to access org-level settings.");
+                return (tenantId, orgId);
+            }
+
+            default: // Tenant
+            {
+                var tenantId = await RequireTenantIdAsync(cancellationToken).ConfigureAwait(false);
+                return (tenantId, null);
+            }
+        }
     }
 
-    /// <summary>
-    /// Chuẩn hóa tên Group theo casing đã đăng ký trong Library (nếu có).
-    /// </summary>
-    private string ResolveCanonicalGroup(string group)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(group);
-        return _registry.GetGroup(group)?.Name ?? group;
-    }
-
-    /// <summary>
-    /// Đọc TenantId từ <see cref="ICurrentTenant{TTenant}"/>.
-    /// Thiếu tenant → <see cref="SettingErrorCode.TenantRequired"/>.
-    /// </summary>
     private async Task<Guid> RequireTenantIdAsync(CancellationToken cancellationToken)
     {
         var tenantId = await _currentTenant.GetIdAsync(cancellationToken).ConfigureAwait(false);
         if (tenantId is null || tenantId == Guid.Empty)
             throw new BadRequestException(SettingErrorCode.TenantRequired, "Tenant context is required to access settings.");
-
         return tenantId.Value;
     }
 
-    /// <summary>
-    /// Tạo tham số cache theo Tenant + Group (snapshot các row đã persist trong nhóm).
-    /// </summary>
-    private CacheParam CreateGroupCacheParam(Guid tenantId, string group) =>
-        CacheParam.Create(CacheItemName)
-            .WithParam("tenantId", tenantId.ToString())
-            .WithParam("group", $"{group}:persisted");
+    // ───────────────────── Fallback chain (SET-BR-015) ─────────────────────
 
     /// <summary>
-    /// Đọc snapshot Group: Memory → Redis → DB.
-    /// Cache lưu list model persisted (ciphertext với secret); list rỗng cũng được cache để tránh miss lặp.
-    /// Nếu host chưa khai báo <c>Cache:Items:SettingGroup</c> thì Resolve miss và luôn chạy loader DB.
+    /// Fallback chain for GetAsync: Org → Tenant → Platform → null.
     /// </summary>
+    private async Task<SettingModel?> GetWithFallbackAsync(
+        Guid tenantId, Guid? orgId,
+        SettingDefinition definition, string canonicalKey,
+        CancellationToken cancellationToken)
+    {
+        // 1. Try current scope.
+        var group = await GetPersistedGroupAsync(tenantId, orgId, definition.Group, cancellationToken).ConfigureAwait(false);
+        var found = group.FirstOrDefault(x => string.Equals(x.Key, canonicalKey, StringComparison.OrdinalIgnoreCase));
+        if (found is not null) return ToPlaintextModel(found, definition);
+
+        // 2. Org scope → fallback to Tenant.
+        if (_scope.Level == SettingScopeLevel.Org && orgId is not null)
+        {
+            var tenantGroup = await GetPersistedGroupAsync(tenantId, null, definition.Group, cancellationToken).ConfigureAwait(false);
+            found = tenantGroup.FirstOrDefault(x => string.Equals(x.Key, canonicalKey, StringComparison.OrdinalIgnoreCase));
+            if (found is not null) return ToPlaintextModel(found, definition);
+        }
+
+        // 3. Org/Tenant → fallback to Platform.
+        if (_scope.Level != SettingScopeLevel.Platform)
+        {
+            var platformGroup = await GetPersistedGroupAsync(PlatformSettingScope.TenantId, null, definition.Group, cancellationToken).ConfigureAwait(false);
+            found = platformGroup.FirstOrDefault(x => string.Equals(x.Key, canonicalKey, StringComparison.OrdinalIgnoreCase));
+            if (found is not null) return ToPlaintextModel(found, definition);
+        }
+
+        return null;
+    }
+
+    /// <summary>Resolve inherited value for form display.</summary>
+    private (string value, string? inheritedFrom) ResolveFallbackValue(
+        SettingDefinition definition,
+        Dictionary<string, SettingModel>? tenantByKey,
+        Dictionary<string, SettingModel>? platformByKey)
+    {
+        if (tenantByKey is not null && tenantByKey.TryGetValue(definition.Key, out var tenantModel))
+            return (ToPlaintextModel(tenantModel, definition).Value, "Tenant");
+
+        if (platformByKey is not null && platformByKey.TryGetValue(definition.Key, out var platformModel))
+            return (ToPlaintextModel(platformModel, definition).Value, "Platform");
+
+        return (definition.DefaultValue ?? string.Empty, null);
+    }
+
+    // ───────────────────── ReadOnly guard (SET-BR-007) ─────────────────────
+
+    /// <summary>
+    /// Checks IsReadOnly on entity and definition. Admin bypass per SET-BR-007.
+    /// </summary>
+    private void EnsureReadOnlyGuard(TSetting? entity, SettingDefinition? definition, string key)
+    {
+        var isReadOnly = entity?.IsReadOnly == true || definition?.IsReadOnly == true;
+        if (!isReadOnly) return;
+
+        if (_scope.IsAdmin) return; // Admin bypass (SET-BR-007)
+
+        throw new BadRequestException(SettingErrorCode.ReadOnly, $"Setting '{key}' is read-only and cannot be modified.");
+    }
+
+    // ───────────────────── Cache ─────────────────────
+
+    private CacheParam CreateGroupCacheParam(Guid tenantId, Guid? orgId, string group) =>
+        CacheParam.Create(CacheItemName)
+            .WithParam("tenantId", tenantId.ToString())
+            .WithParam("orgId", orgId?.ToString() ?? "null")
+            .WithParam("group", $"{group}:persisted");
+
     private async Task<List<SettingModel>> GetPersistedGroupAsync(
         Guid tenantId,
+        Guid? orgId,
         string canonicalGroup,
         CancellationToken cancellationToken)
     {
-        var cacheParam = CreateGroupCacheParam(tenantId, canonicalGroup);
+        var cacheParam = CreateGroupCacheParam(tenantId, orgId, canonicalGroup);
         var persisted = await _cache.GetOrSetAsync(
             cacheParam,
             async ct =>
             {
-                // Lọc theo cột Group — cùng predicate với SaveGroupAsync để read/write không lệch nhau.
                 var repo = await _unitOfWork.GetRepositoryAsync<IRepository<TSetting>>(ct).ConfigureAwait(false);
                 var entities = await repo
-                    .ListAsync(x => x.TenantId == tenantId && x.Group == canonicalGroup, ct)
+                    .ListAsync(x => x.TenantId == tenantId && x.OrgId == orgId && x.Group == canonicalGroup, ct)
                     .ConfigureAwait(false);
                 return entities
                     .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
@@ -448,14 +475,31 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         return persisted ?? [];
     }
 
-    /// <summary>Xóa snapshot Group sau khi create/update/delete/save-group.</summary>
-    private Task InvalidateGroupCacheAsync(Guid tenantId, string group, CancellationToken cancellationToken) =>
-        _cache.RemoveAsync(CreateGroupCacheParam(tenantId, group), cancellationToken);
+    private Task InvalidateGroupCacheAsync(Guid tenantId, Guid? orgId, string group, CancellationToken cancellationToken) =>
+        _cache.RemoveAsync(CreateGroupCacheParam(tenantId, orgId, group), cancellationToken);
 
-    /// <summary>
-    /// Đồng bộ metadata snapshot từ Library xuống entity (Create và mỗi lần Update/SaveGroup).
-    /// Đảm bảo Options/Type/Name… trên DB khớp definition sau khi đổi code provider.
-    /// </summary>
+    // ───────────────────── Helpers ─────────────────────
+
+    private static TSetting CreateEntity() =>
+        (TSetting)RuntimeHelpers.GetUninitializedObject(typeof(TSetting));
+
+    private string ResolveCanonicalKey(string key)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        return _registry.GetSetting(key)?.Key ?? key;
+    }
+
+    private static string RequireGroup(string? group) =>
+        string.IsNullOrWhiteSpace(group)
+            ? throw new BadRequestException(SettingErrorCode.GroupRequired)
+            : group.Trim();
+
+    private string ResolveCanonicalGroup(string group)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(group);
+        return _registry.GetGroup(group)?.Name ?? group;
+    }
+
     private static void ApplyDefinitionMetadata(TSetting entity, SettingDefinition definition)
     {
         entity.Group = definition.Group;
@@ -467,20 +511,13 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         entity.IsReadOnly = definition.IsReadOnly;
     }
 
-    /// <summary>Xác định definition có phải secret cần mã hóa hay không.</summary>
     private static bool IsSecretDefinition(SettingDefinition? definition) =>
         definition?.IsEncrypted == true
         || string.Equals(definition?.Type, SettingValueTypes.Password, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Secret (Password / IsEncrypted) không được persist khi rỗng hoặc chỉ whitespace —
-    /// không mã hóa và không ghi DB; caller nhận <see cref="SettingErrorCode.InvalidValue"/>.
-    /// </summary>
     private static void EnsureSecretCanPersist(SettingDefinition definition, string plaintext)
     {
-        if (!IsSecretDefinition(definition))
-            return;
-
+        if (!IsSecretDefinition(definition)) return;
         if (string.IsNullOrWhiteSpace(plaintext))
         {
             throw new BadRequestException(
@@ -489,22 +526,15 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         }
     }
 
-    /// <summary>
-    /// Chuẩn bị Value trước khi ghi DB: secret → Encrypt; còn lại giữ plaintext.
-    /// Caller phải gọi <see cref="EnsureSecretCanPersist"/> trước (secret rỗng không tới đây).
-    /// </summary>
     private string PersistValue(string plaintext, SettingDefinition definition) =>
         IsSecretDefinition(definition) ? Encrypt(plaintext) : plaintext;
 
-    /// <summary>
-    /// Map entity → model đúng như lưu trữ (Value có thể là ciphertext).
-    /// Dùng khi ghi vào cache.
-    /// </summary>
     private static SettingModel ToPersistedModel(TSetting entity) =>
         new()
         {
             Id = entity.Id,
             TenantId = entity.TenantId,
+            OrgId = entity.OrgId,
             Group = entity.Group,
             Key = entity.Key,
             Name = entity.Name,
@@ -515,9 +545,6 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
             IsReadOnly = entity.IsReadOnly,
         };
 
-    /// <summary>
-    /// Chuyển model persisted sang plaintext cho caller (decrypt nếu secret hoặc có prefix mã hóa).
-    /// </summary>
     private SettingModel ToPlaintextModel(SettingModel persisted, SettingDefinition? definition = null)
     {
         definition ??= _registry.GetSetting(persisted.Key);
@@ -530,6 +557,7 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         {
             Id = persisted.Id,
             TenantId = persisted.TenantId,
+            OrgId = persisted.OrgId,
             Group = persisted.Group,
             Key = persisted.Key,
             Name = persisted.Name,
@@ -541,7 +569,24 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         };
     }
 
-    /// <summary>Gọi helper mã hóa; map lỗi khóa → <see cref="SettingErrorCode.EncryptionKeyInvalid"/>.</summary>
+    private static SettingFormItemModel BuildFormItem(
+        SettingDefinition definition, string value, bool isPersisted, string? inheritedFrom) =>
+        new()
+        {
+            Group = definition.Group,
+            Key = definition.Key,
+            Name = definition.Name,
+            Type = definition.Type,
+            Options = definition.Options,
+            Description = definition.Description,
+            DefaultValue = definition.DefaultValue,
+            IsReadOnly = definition.IsReadOnly,
+            IsEncrypted = definition.IsEncrypted,
+            Value = value,
+            IsPersisted = isPersisted,
+            InheritedFrom = inheritedFrom,
+        };
+
     private string Encrypt(string plaintext)
     {
         try
@@ -554,7 +599,6 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         }
     }
 
-    /// <summary>Gọi helper giải mã; map lỗi khóa/payload → <see cref="SettingErrorCode.EncryptionKeyInvalid"/>.</summary>
     private string Decrypt(string ciphertext)
     {
         try
@@ -575,7 +619,6 @@ public sealed class SettingManager<TSetting, TUnitOfWork, TTenant> : ISettingMan
         }
     }
 
-    /// <summary>Map entity → model plaintext (tiện cho các nhánh CRUD).</summary>
     private SettingModel ToModel(TSetting entity, SettingDefinition? definition = null) =>
         ToPlaintextModel(ToPersistedModel(entity), definition);
 }

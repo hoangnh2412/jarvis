@@ -1,0 +1,416 @@
+id: WF-008
+type: feature
+title: "Catalog (CAT) — backend .NET + frontend React + refactor OST + test"
+module: CAT
+feature: cat-core
+status: done
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-05T00:00:00+07:00
+    content: "ok — làm prototype trước, rồi code backend/frontend"
+    source: chat
+
+context: "Module CAT đã có đầy đủ tài liệu: ADR (DEC-ARC-006), BR 34 luật, SAD CAT-CMP-001 (ERD 2 bảng + API 7 endpoint + merge algorithm + Contracts interface + cache + migration plan), UC 9, FR 11, AC 31, TC 44. 4 feature: cat-management, cat-override, cat-query, cat-seed. Nguyên tắc: không backward-compatible, clean cut migration, dữ liệu cũ xoá seed lại. Code hiện có: modules/orgstructure/ (4 entity riêng + service), frameworks/Platform.Host/Entities/. Package mới: Platform.Catalog (.Contracts, .EntityFramework, .Api)."
+
+runs:
+  - step: 00-prototype
+    role: designer
+    at: 2026-12-05T00:10:00+07:00
+    result: done
+  - step: 01-scaffold
+    role: backend-developer
+    at: 2026-12-05T02:00:00+07:00
+    result: done
+  - step: 02-entity-migration
+    role: backend-developer
+    at: 2026-12-05T02:30:00+07:00
+    result: done
+  - step: 03-domain-logic
+    role: backend-developer
+    at: 2026-12-05T03:00:00+07:00
+    result: done
+  - step: 04-api
+    role: backend-developer
+    at: 2026-12-05T04:00:00+07:00
+    result: done
+  - step: 05-unit-test
+    role: backend-developer
+    at: 2026-12-05T04:00:00+07:00
+    result: done
+  - step: 06-ost-refactor
+    role: backend-developer
+    at: 2026-12-05T05:00:00+07:00
+    result: done
+  - step: 07-frontend
+    role: frontend-developer
+    at: 2026-12-05T06:00:00+07:00
+    result: done
+  - step: 08-autotest
+    role: quality-control
+    at: 2026-12-05T08:00:00+07:00
+    result: done
+  - step: 11-remove-position
+    role: backend-developer
+    at: 2026-12-05T10:00:00+07:00
+    result: done
+  - step: 12-unittype-guid
+    role: backend-developer
+    at: 2026-12-05T11:00:00+07:00
+    result: done
+  - step: 13-review
+    role: backend-developer
+    at: 2026-12-05T12:00:00+07:00
+    result: done
+
+steps:
+  - id: 00-prototype
+    name: "Prototype React — màn hình CAT admin"
+    owner: designer
+    skill: minipower-design-prototype-react
+    status: done
+    inputs:
+      - "docs/catalog/cat-management/uc.md (UC-002–004, 008, 009)"
+      - "docs/catalog/cat-override/uc.md (UC-005–007)"
+      - "docs/catalog/cat-query/uc.md (UC-001)"
+      - "docs/catalog/sad.md §4.3 (API response format)"
+      - "design/_shared/prototype-app/ (host hiện có)"
+    outputs:
+      - "design/_shared/prototype-app/src/pages/catalog/ (mock + components)"
+      - "design/_shared/prototype-app/src/pages/CatalogPrototypePage.tsx"
+      - "Route /catalogs trong App.tsx + navigation"
+    acceptance:
+      - "npm run dev mở /catalogs: danh sách group, CRUD items, scope selector, override, ẩn/vô hiệu, revert, hierarchy tree"
+      - "Mock data: 5 group seed + items mẫu với hierarchy"
+      - "Trạng thái: rỗng/tải/override/hidden/inactive/lỗi ẩn có con"
+      - "Chỉ dùng component @platform/core (PrimeReact), không HTML thuần"
+      - "Không gọi API — 100% mock + localStorage"
+    gate: review
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-12-05T01:30:00+07:00
+        content: "Review prototype + yêu cầu bổ sung extension satellite → đã bổ sung → commit"
+
+  - id: 01-scaffold
+    name: "Scaffold 4 package .NET + Contracts interface"
+    owner: backend-developer
+    skill: minipower-backend-scaffold-dotnet
+    status: done
+    inputs:
+      - "docs/catalog/sad.md §6 (package structure: Catalog, Contracts, EntityFramework, Api)"
+      - "docs/catalog/sad.md §6.2–6.4 (ICatalogReader, ICatalogUsageChecker, ICatalogWriter, EffectiveCatalogItem, EffectiveCatalogGroup)"
+      - "Convention: minipower-backend-architecture-dotnet"
+    outputs:
+      - "modules/catalog/Platform.Catalog/ (domain project)"
+      - "modules/catalog/Platform.Catalog.Contracts/ (interfaces + models)"
+      - "modules/catalog/Platform.Catalog.EntityFramework/ (persistence)"
+      - "modules/catalog/Platform.Catalog.Api/ (HTTP controller)"
+      - "Solution references trong Platform.sln"
+    acceptance:
+      - "`dotnet build` exit 0 cho 4 project"
+      - "ICatalogReader, ICatalogWriter, ICatalogUsageChecker interface có đúng method signature SAD §6"
+      - "EffectiveCatalogItem, EffectiveCatalogGroup record có đúng field SAD §6"
+    gate: none
+
+  - id: 02-entity-migration
+    name: "Entity + EF mapping + migration + seed"
+    owner: backend-developer
+    skill: minipower-backend-entityframework-dotnet
+    status: done
+    depends_on:
+      - 01-scaffold
+    inputs:
+      - "docs/catalog/sad.md §3 (ERD: catalog_group, catalog_item, partial unique index)"
+      - "docs/catalog/cat-seed/br.md (BR-032, BR-033 — 5 group seed)"
+      - "ADR M1 (EF migration InsertData), M3 (clean cut — xoá bảng cũ)"
+    outputs:
+      - "CatalogGroup entity + CatalogItem entity"
+      - "CatalogDbContext mapping (table name, column, index)"
+      - "Migration: tạo catalog_group, catalog_item, 3 partial unique index mỗi bảng"
+      - "Migration: InsertData seed 5 group System + items mặc định"
+      - "Migration: xoá bảng cũ job_title, job_grade, job_position, org_unit_type"
+    acceptance:
+      - "`dotnet ef migrations add` thành công"
+      - "`dotnet build` exit 0"
+      - "Partial unique index cho 3 scope level (System, Tenant, Org)"
+      - "Seed data: 5 group (JOB_TITLE, JOB_POSITION, JOB_GRADE, JOB_STEP, UNIT_TYPE) + items"
+      - "Bảng cũ bị DROP trong migration"
+    gate: none
+
+  - id: 03-domain-logic
+    name: "Domain logic — merge, validation, cache"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: done
+    depends_on:
+      - 02-entity-migration
+    inputs:
+      - "docs/catalog/sad.md §5 (merge algorithm ListEffectiveItems 5 bước)"
+      - "docs/catalog/sad.md §7 (cache strategy per-org)"
+      - "docs/catalog/cat-override/br.md (BR-008–018 override rules)"
+      - "docs/catalog/cat-management/br.md (BR-022 cycle check, BR-013 xoá chặn)"
+      - "Code tham chiếu: TenantManager.EnsureParentAsync (cycle check pattern)"
+    outputs:
+      - "CatalogService: implement ICatalogReader (ListEffectiveItemsAsync, GetEffectiveItemAsync)"
+      - "CatalogWriteService: implement ICatalogWriter (CRUD + override + revert)"
+      - "CatalogUsageGuard: gọi ICatalogUsageChecker trước ẩn/vô hiệu/xoá"
+      - "CycleValidator: chống vòng lặp cha-con trên effective tree"
+      - "Cache: CacheEntryOption per-(groupCode, tenantId, orgId), invalidation khi write"
+    acceptance:
+      - "Merge logic: 5 bước theo SAD §5 — scope priority, effective Id, parent resolve, filter"
+      - "Override: shadow row, consumer nhận Id gốc (CAT-BR-009)"
+      - "Cycle check: reject khi tạo vòng lặp (CAT-BR-022)"
+      - "Usage check: ICatalogUsageChecker chặn vô hiệu/ẩn/xoá khi consumer đang dùng (CAT-BR-029)"
+      - "Cache invalidation: clear khi CRUD catalog"
+      - "`dotnet build` exit 0"
+    gate: none
+
+  - id: 04-api
+    name: "API controller + DI registration + Host wiring"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: done
+    depends_on:
+      - 03-domain-logic
+    inputs:
+      - "docs/catalog/sad.md §4 (API endpoints: 7 endpoint, scope from token+header)"
+      - "docs/catalog/sad.md §4.3 (response format effective item)"
+      - "ADR A1 (controller chung /catalogs/{groupCode}/items), A4 (token+header scope)"
+      - "Code tham chiếu: MultiOrgMiddleware, IRequestScopeResolver (scope), ReadOnlyRequestFilter (lock)"
+    outputs:
+      - "CatalogController: GET/POST groups, GET/POST/PUT/DELETE items"
+      - "DI extension: AddCatalog(), AddCatalogEntityFramework()"
+      - "Sample Host wiring: đăng ký CAT trong Program.cs"
+      - "Swagger hoạt động cho 7 endpoint"
+    acceptance:
+      - "7 endpoint theo SAD §4.1 hoạt động trên Swagger"
+      - "Scope lấy từ token + header (không trong request body)"
+      - "Platform admin → System scope, Tenant admin → Tenant, Org admin → Org"
+      - "Lock: write bị chặn khi tenant/org bị khoá (middleware đã xử lý)"
+      - "`dotnet build` exit 0"
+    gate: none
+
+  - id: 05-unit-test
+    name: "Unit test — merge logic, override, cycle, edge case"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: done
+    depends_on:
+      - 03-domain-logic
+    inputs:
+      - "docs/catalog/*/tc.md (44 TC)"
+      - "docs/catalog/*/ac.md (31 AC)"
+      - "ADR edge case E1–E5"
+    outputs:
+      - "UnitTest/Catalog/ — test merge, override, hierarchy, cycle, usage check"
+    acceptance:
+      - "Mỗi AC có ≥ 1 assertion trong test"
+      - "Edge case E1–E5 có test: cấm ẩn có con, con không theo override, cycle detect, override thắng System, multi-org override"
+      - "`dotnet test` xanh (kể cả ArchitectureTests)"
+      - "Coverage merge logic: 3 scope merge, effective Id, parent resolve"
+    gate: none
+
+  - id: 06-ost-refactor
+    name: "Refactor OST — xoá entity cũ, inject ICatalogReader"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: done
+    depends_on:
+      - 04-api
+      - 05-unit-test
+    inputs:
+      - "docs/catalog/sad.md §8.2 (code refactor table)"
+      - "Code hiện tại: IJobTitleEntity, IOrgNamedCatalogEntity, IOrgUnitTypeEntity, OrgNamedCatalogService, OrgStructureCatalogExtensions"
+      - "ADR M3 (clean cut), A2 (deprecate OST API cũ)"
+    outputs:
+      - "Xoá: IJobTitleEntity, IOrgNamedCatalogEntity, IOrgUnitTypeEntity, IPositionEntity"
+      - "Xoá: JobTitleCatalogService, JobGradeService, JobPositionService, OrgUnitTypeService, OrgStructureCatalogOptions"
+      - "Xoá: OrgStructureCatalogExtensions.AddOrgStructureCatalogs"
+      - "OST inject ICatalogReader thay vì service cũ"
+      - "OrgUnit.UnitType string → CatalogItemId Guid (entity + mapping)"
+      - "Deprecate/xoá endpoint: /org-structure/unit-types, /job-positions, /job-grades, /job-titles"
+    acceptance:
+      - "`dotnet build` exit 0 (không reference entity cũ)"
+      - "`dotnet test` xanh (kể cả ArchitectureTests)"
+      - "OST controller không còn endpoint danh mục cũ"
+      - "OST service inject ICatalogReader"
+    gate: none
+
+  - id: 07-frontend
+    name: "Frontend — CAT admin page + OST chuyển sang CAT API"
+    owner: frontend-developer
+    skill: minipower-frontend-crud-react
+    status: done
+    depends_on:
+      - 04-api
+    inputs:
+      - "docs/catalog/sad.md §4 (API endpoints)"
+      - "docs/catalog/cat-management/uc.md (UC-002–004, 008, 009)"
+      - "docs/catalog/cat-override/uc.md (UC-005–007)"
+      - "docs/catalog/cat-query/uc.md (UC-001)"
+      - "ADR A3 (màn hình CAT admin chung + consumer satellite UI)"
+      - "Code hiện tại: modules/orgstructure/frontend/src/services/orgStructure.ts (endpoint cũ)"
+      - "Convention: minipower-frontend-convention-react, minipower-frontend-crud-react"
+    outputs:
+      - "modules/catalog/frontend/ — CAT admin page (danh sách group, CRUD items, scope selector, override UI, hierarchy tree)"
+      - "modules/orgstructure/frontend/ — đổi service call từ /org-structure/* sang /catalogs/*"
+      - "Satellite UI: OST dialog cài icon loại đơn vị (giữ hoặc refactor)"
+    acceptance:
+      - "Màn hình CAT: danh sách group, CRUD items, override, ẩn/vô hiệu, revert"
+      - "Scope selector: System / Tenant / Org"
+      - "OST frontend gọi CAT API thay endpoint cũ"
+      - "Lint + build xanh"
+    gate: none
+
+  - id: 08-autotest
+    name: "Autotest E2E — API test"
+    owner: quality-control
+    skill: minipower-test-strategy
+    status: done
+    depends_on:
+      - 04-api
+      - 06-ost-refactor
+    inputs:
+      - "docs/catalog/*/tc.md (44 TC — chọn E2E layer)"
+      - "docs/catalog/sad.md §4 (API endpoints)"
+      - "autotest/ framework hiện có"
+    outputs:
+      - "autotest/sample/application/catalog/ — workflow + spec"
+      - "autotest/sample/integrations/contracts/catalog-models.ts"
+    acceptance:
+      - "API test chạy xanh cho 7 endpoint: CRUD group, CRUD items, effective query"
+      - "Test override + revert + ẩn"
+      - "Test scope isolation (System/Tenant/Org)"
+    gate: none
+
+  - id: 09-review-backend
+    name: "Review backend"
+    owner: backend-developer
+    skill: minipower-review-backend-developer-dotnet
+    status: done
+    depends_on:
+      - 05-unit-test
+      - 06-ost-refactor
+    inputs:
+      - "Diff bước 01–06"
+      - "docs/catalog/*/ac.md"
+      - "Convention: minipower-backend-convention-dotnet"
+    acceptance:
+      - "Không rủi ro production"
+      - "`dotnet test` xanh toàn bộ"
+      - "Architecture test: layer dependency đúng (Contracts không reference EF)"
+    gate: review
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-12-05T08:00:00+07:00
+        content: "Review BE PASS — 3 findings fixed (SaveChanges, cache invalidate, ParentItemId, cycle)"
+
+  - id: 10-review-frontend
+    name: "Review frontend"
+    owner: frontend-developer
+    skill: minipower-review-frontend-developer-react
+    status: done
+    depends_on:
+      - 07-frontend
+    inputs:
+      - "Diff bước 07"
+      - "docs/catalog/*/ac.md"
+      - "Convention: minipower-frontend-convention-react"
+    acceptance:
+      - "Không rủi ro, convention đúng"
+      - "Lint + build xanh"
+    gate: review
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-12-05T08:00:00+07:00
+        content: "Review FE PASS — 2 nit findings, không block"
+
+  - id: 11-remove-position
+    name: "Xoá OrgChartPosition — DEC-REQ-009"
+    owner: backend-developer
+    skill: minipower-backend-convention-dotnet
+    status: done
+    depends_on:
+      - 06-ost-refactor
+    inputs:
+      - "DEC-REQ-009: bỏ OrgChartPosition, reporting line = cây chức vụ cha-con (CatalogItem JOB_POSITION) + cây phòng ban"
+      - "modules/orgstructure/Platform.OrgStructure/IPositionEntity.cs"
+      - "frameworks/Platform.Host/Entities/OrgChartPosition.cs"
+      - "modules/orgstructure/Platform.OrgStructure/Services/OrgStructureManager.cs (5 method position)"
+      - "modules/orgstructure/Platform.OrgStructure.Api/Controllers/OrgStructureController.cs (3 endpoint position)"
+    outputs:
+      - "Xoá: IPositionEntity, OrgChartPosition, PositionDescriptor, CreatePositionInput, UpdatePositionInput, PositionBody, PositionUpdateBody"
+      - "Xoá: 5 method position trong IOrgStructureManager + OrgStructureManager"
+      - "Xoá: 3 endpoint position trong OrgStructureController"
+      - "Xoá: OrgStructureStore position methods"
+      - "Xoá: TestPosition trong unit test"
+      - "Migration: DROP TABLE org_structure_position"
+      - "Xoá: EF mapping position trong PlatformTenantDbContext"
+    acceptance:
+      - "`dotnet build` exit 0"
+      - "`dotnet test` xanh"
+      - "grep IPositionEntity/OrgChartPosition trong modules/ frameworks/ Sample/ UnitTest/ → 0 matches"
+      - "Swagger không còn endpoint /positions"
+    gate: none
+
+  - id: 12-unittype-guid
+    name: "OrgUnit.UnitType string → UnitTypeCatalogItemId Guid"
+    owner: backend-developer
+    skill: minipower-backend-entityframework-dotnet
+    status: done
+    depends_on:
+      - 11-remove-position
+    inputs:
+      - "SAD M4: OrgUnit.UnitType string → CatalogItemId Guid"
+      - "modules/orgstructure/Platform.OrgStructure/IOrganizationalUnitEntity.cs (UnitType string)"
+      - "modules/orgstructure/Platform.OrgStructure/Models/OrgStructureModels.cs (UnitType trong Input/Descriptor)"
+      - "modules/orgstructure/Platform.OrgStructure.Api/Controllers/OrgStructureController.cs (body UnitType string)"
+      - "modules/orgstructure/frontend/src/services/orgStructure.ts (OrgUnit.unitType string)"
+      - "CatalogSeedData.cs (UNIT_TYPE item IDs)"
+    outputs:
+      - "BE: IOrganizationalUnitEntity.UnitType → UnitTypeCatalogItemId (Guid)"
+      - "BE: OrgUnit host entity đổi property"
+      - "BE: Models (CreateInput, UpdateInput, Descriptor, ListQuery) đổi string → Guid"
+      - "BE: Controller body đổi string → Guid"
+      - "BE: OrgStructureManager validate Guid"
+      - "BE: EF mapping column rename unit_type → unit_type_catalog_item_id"
+      - "BE: Migration ALTER COLUMN + data mapping (string code → Guid Id via catalog_item)"
+      - "FE: OrgUnit.unitType → unitTypeCatalogItemId (Guid)"
+      - "FE: createOrgUnit/updateOrgUnit gửi Guid"
+      - "FE: OrgStructurePage dropdown UnitType gửi Id thay code"
+      - "FE: Template body UnitType → Guid"
+      - "Autotest: contract + workflow cập nhật"
+      - "Unit test: fixture đổi"
+    acceptance:
+      - "`dotnet build` exit 0"
+      - "`dotnet test` xanh"
+      - "grep 'string UnitType' trong modules/orgstructure/ → 0 matches (trừ template node)"
+      - "Migration có ALTER COLUMN + UPDATE mapping data"
+      - "Frontend OrgUnit type có unitTypeCatalogItemId: string (Guid)"
+      - "tsc --noEmit modules/orgstructure/frontend/ pass"
+    gate: none
+
+  - id: 13-review
+    name: "Review bước 11 + 12"
+    owner: backend-developer
+    skill: minipower-review-backend-developer-dotnet
+    status: done
+    approvals:
+      - approved_by: hoangnh
+        approved_at: 2026-12-05T12:30:00+07:00
+        content: "Review PASS — 0 blocking, 2 info (autotest contract + AccountMeDto semantic)"
+    depends_on:
+      - 11-remove-position
+      - 12-unittype-guid
+    inputs:
+      - "Diff bước 11 + 12"
+      - "DEC-REQ-009 (bỏ Position)"
+      - "SAD M4 (UnitType → Guid)"
+    acceptance:
+      - "Không rủi ro production"
+      - "`dotnet build` 0 errors"
+      - "`dotnet test` xanh toàn bộ"
+      - "grep IPositionEntity/OrgChartPosition → 0"
+      - "grep 'string UnitType' trong modules/orgstructure/ → 0 (trừ template)"
+      - "Migration data mapping đúng (code → Id)"
+    gate: review

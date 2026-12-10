@@ -53,7 +53,7 @@ public sealed class FolderTemplateStoreTests : IDisposable
         _currentTenant.SetTenantId(null);
         var ex = await Assert.ThrowsAsync<InvalidTemplateException>(() =>
             _sut.SaveAsync(CreateTemplate("T1", "PK"u8.ToArray())));
-        Assert.Equal(EngineMessages.TenantRequired, ex.Message);
+        Assert.Equal(EngineMessages.TenantRequired, ex.SystemMessage);
     }
 
     public void Dispose()

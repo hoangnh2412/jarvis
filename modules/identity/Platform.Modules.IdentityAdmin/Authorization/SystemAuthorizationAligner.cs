@@ -1,10 +1,10 @@
-using Platform.Authorization.EntityFramework.Persistence;
-using Platform.Modules.IdentityAdmin.Abstractions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Platform.Authentication.Identity.Domain;
 using Platform.Authorization.EntityFramework.Persistence;
-using Platform.Modules.IdentityAdmin.Authorization;
+using Platform.Authorization.Services;
+using Platform.Modules.IdentityAdmin.Abstractions;
+using Platform.Modules.IdentityAdmin.Services;
 
 namespace Platform.Modules.IdentityAdmin.Authorization;
 
@@ -14,8 +14,9 @@ namespace Platform.Modules.IdentityAdmin.Authorization;
 /// </summary>
 public sealed class SystemAuthorizationAligner(
     IPlatformIdentityStore store,
-    UserManager<User> userManager,
+    PlatformIdentityManagers platformIdentity,
     AuthorizationDataSeeder seeder,
+    OperandValidator operandValidator,
     IPermissionCatalogProvider permissionCatalog)
 {
     public const string AdminRole = "ADMIN";
@@ -28,41 +29,17 @@ public sealed class SystemAuthorizationAligner(
 
     public const string SameOrgPolicy = "SAME_ORG";
 
+    /// <summary>
+    /// DEC-ARC-007: permission/policy seed cho TenantAdmin/OrgAdmin đã chuyển sang engine
+    /// (step 02 — SystemRolePermissionEngine). AlignAsync giữ lại:
+    /// - Catalog seed fallback (runtime, sau migration SQL)
+    /// - EnsureBootstrapAdminAsync (System Install cần)
+    /// - EnsurePlatformTenantClaimsForAdminUsersAsync (platform permission claims)
+    /// </summary>
     public async Task AlignAsync(CancellationToken cancellationToken = default)
     {
-        var context = GetDb();
-        await seeder.SeedAsync(cancellationToken).ConfigureAwait(false);
-
-        var tenantAdminId = await FindRoleIdAsync(context, TenantAdminRole, cancellationToken).ConfigureAwait(false);
-        var orgAdminId = await FindRoleIdAsync(context, OrgAdminRole, cancellationToken).ConfigureAwait(false);
-        var codes = permissionCatalog.GetAllPermissions()
-            .Select(permission => permission.Code)
-            .Where(code =>
-                !string.Equals(code, PlatformPermissions.TenantView, StringComparison.Ordinal)
-                && !string.Equals(code, PlatformPermissions.TenantManage, StringComparison.Ordinal))
-            .ToArray();
-
-        if (tenantAdminId is Guid tenantRoleId)
-        {
-            await EnsurePermissionsAsync(context, tenantRoleId, codes, cancellationToken).ConfigureAwait(false);
-            await EnsurePolicyAsync(context, tenantRoleId, SameTenantPolicy, cancellationToken).ConfigureAwait(false);
-            await EnsurePermissionsAsync(
-                context,
-                tenantRoleId,
-                [SystemPermissions.OrgView, SystemPermissions.OrgManage],
-                cancellationToken).ConfigureAwait(false);
-        }
-
-        if (orgAdminId is Guid orgRoleId)
-        {
-            await EnsurePermissionsAsync(context, orgRoleId, codes, cancellationToken).ConfigureAwait(false);
-            await EnsurePolicyAsync(context, orgRoleId, SameOrgPolicy, cancellationToken).ConfigureAwait(false);
-            await EnsurePermissionsAsync(
-                context,
-                orgRoleId,
-                [SystemPermissions.OrgView, SystemPermissions.OrgManage],
-                cancellationToken).ConfigureAwait(false);
-        }
+        // Catalog seed fallback — migration SQL đã insert, runtime chỉ thêm phần chưa có
+        await GetDb().SeedAsync(seeder.BuildCatalog(), operandValidator, cancellationToken).ConfigureAwait(false);
 
         await EnsureBootstrapAdminAsync(cancellationToken).ConfigureAwait(false);
         await EnsurePlatformTenantClaimsForAdminUsersAsync(cancellationToken).ConfigureAwait(false);
@@ -70,15 +47,15 @@ public sealed class SystemAuthorizationAligner(
 
     private async Task EnsurePlatformTenantClaimsForAdminUsersAsync(CancellationToken cancellationToken)
     {
-        var targets = await userManager.GetUsersInRoleAsync(AdminRole).ConfigureAwait(false);
+        var targets = await platformIdentity.Users.GetUsersInRoleAsync(AdminRole).ConfigureAwait(false);
         if (targets.Count == 0)
-            targets = await userManager.GetUsersInRoleAsync(TenantAdminRole).ConfigureAwait(false);
+            targets = await platformIdentity.Users.GetUsersInRoleAsync(TenantAdminRole).ConfigureAwait(false);
 
+        var platformCodes = PlatformPermissionClaimExtensions.GetPlatformPermissionCodes(permissionCatalog);
         foreach (var user in targets)
         {
-            await EnsureUserPermissionClaimAsync(user, PlatformPermissions.TenantView, cancellationToken)
-                .ConfigureAwait(false);
-            await EnsureUserPermissionClaimAsync(user, PlatformPermissions.TenantManage, cancellationToken)
+            await platformIdentity.Users
+                .EnsurePlatformPermissionClaimsAsync(user, platformCodes, cancellationToken)
                 .ConfigureAwait(false);
         }
     }
@@ -88,7 +65,7 @@ public sealed class SystemAuthorizationAligner(
         string permissionCode,
         CancellationToken cancellationToken)
     {
-        var claims = await userManager.GetClaimsAsync(user).ConfigureAwait(false);
+        var claims = await platformIdentity.Users.GetClaimsAsync(user).ConfigureAwait(false);
         if (claims.Any(claim =>
                 string.Equals(claim.Type, PermissionCatalog.ClaimType, StringComparison.Ordinal)
                 && string.Equals(claim.Value, permissionCode, StringComparison.Ordinal)))
@@ -96,7 +73,7 @@ public sealed class SystemAuthorizationAligner(
             return;
         }
 
-        var added = await userManager.AddClaimAsync(
+        var added = await platformIdentity.Users.AddClaimAsync(
             user,
             new System.Security.Claims.Claim(PermissionCatalog.ClaimType, permissionCode))
             .ConfigureAwait(false);
@@ -112,15 +89,15 @@ public sealed class SystemAuthorizationAligner(
 
     private async Task EnsureBootstrapAdminAsync(CancellationToken cancellationToken)
     {
-        if ((await userManager.GetUsersInRoleAsync(AdminRole).ConfigureAwait(false)).Count > 0)
+        if ((await platformIdentity.Users.GetUsersInRoleAsync(AdminRole).ConfigureAwait(false)).Count > 0)
             return;
 
-        var tenantAdmins = await userManager.GetUsersInRoleAsync(TenantAdminRole).ConfigureAwait(false);
+        var tenantAdmins = await platformIdentity.Users.GetUsersInRoleAsync(TenantAdminRole).ConfigureAwait(false);
         var bootstrap = tenantAdmins.OrderBy(user => user.Id).FirstOrDefault();
         if (bootstrap is null)
             return;
 
-        var assigned = await userManager.AddToRoleAsync(bootstrap, AdminRole).ConfigureAwait(false);
+        var assigned = await platformIdentity.Users.AddToRoleAsync(bootstrap, AdminRole).ConfigureAwait(false);
         if (!assigned.Succeeded)
         {
             throw new InvalidOperationException(

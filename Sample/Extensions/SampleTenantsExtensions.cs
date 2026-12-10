@@ -1,3 +1,4 @@
+using Platform.Tenants.Api.Extensions;
 using Platform.Tenants.EntityFramework.Extensions;
 using Platform.Tenants.Extensions;
 using Sample.Entities;
@@ -11,7 +12,8 @@ public static class SampleTenantsExtensions
     public static WebApplicationBuilder AddSampleTenants(this WebApplicationBuilder builder)
     {
         builder.AddPlatformTenants<Tenant>()
-            .UseEntityFramework<Tenant, ISampleMasterUnitOfWork>();
+            .UseEntityFramework<Tenant, ISampleMasterUnitOfWork>()
+            .UseHttpApi();
         return builder;
     }
 }

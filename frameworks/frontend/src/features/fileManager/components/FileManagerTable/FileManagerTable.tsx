@@ -12,6 +12,7 @@ import { DataTable } from 'primereact/datatable'
 import { InputText } from 'primereact/inputtext'
 import { ProgressSpinner } from 'primereact/progressspinner'
 import { notify } from '../../../../common/Toaster'
+import { getErrorMessage } from '../../../../lib/getErrorMessage'
 import type { FileEntry } from '../../types'
 import type { FileManagerMessages } from '../../localization'
 import { formatFileSize, getShareLink } from '../../utils/fileTree'
@@ -215,8 +216,8 @@ export const FileManagerTable = memo(function FileManagerTable({
           await navigator.clipboard.writeText(link)
         }
         notify.success(messages.toast.copyLinkSuccess)
-      } catch {
-        notify.error(messages.toast.error)
+      } catch (error) {
+        notify.error(getErrorMessage(error, messages.toast.error))
       }
     },
     [disabled, messages.toast.copyLinkSuccess, messages.toast.error, onCopySharedLink],

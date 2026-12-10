@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Platform.Authorization.EntityFramework.Persistence;
 using Platform.Authorization.Services;
 using Platform.Host.Postgresql.Extensions;
+using Platform.Modules.IdentityAdmin.Authorization;
 using Platform.ORM.EntityFramework;
 using Platform.Workflow.Configuration;
 using Sample.Authentication;
@@ -40,7 +41,10 @@ public static class SampleMigrateExtensions
         // await SampleLoginScopeSeed.EnsureAsync(app);
     }
 
-    /// <summary>Catalog platform + wildcard ADMIN trên database Master (identity đăng nhập platform).</summary>
+        /// <summary>
+    /// DEC-ARC-007: seed data chính qua migration SQL (idempotent INSERT ... ON CONFLICT DO NOTHING).
+    /// Runtime seed là fallback cho product contributions. EnsureAdminPermissionWildcardAsync đã nằm trong migration SQL.
+    /// </summary>
     private static async Task SeedSampleMasterAuthorizationAsync(this WebApplication app, CancellationToken cancellationToken = default)
     {
         using var scope = app.Services.CreateScope();
@@ -48,10 +52,18 @@ public static class SampleMigrateExtensions
         try
         {
             var master = services.GetRequiredService<SampleMasterDbContext>();
+
+            // Migration SQL — 3 roles, 8 policies, rules, ADMIN wildcard (idempotent)
+            await master.ApplySeedMigrationAsync(cancellationToken).ConfigureAwait(false);
+
+            // Runtime seed fallback — product contributions (Sample demo roles/policies)
             var validator = services.GetRequiredService<OperandValidator>();
             var catalog = services.GetRequiredService<AuthorizationDataSeeder>().BuildCatalog();
             await master.SeedAsync(catalog, validator, cancellationToken).ConfigureAwait(false);
-            await master.EnsureAdminPermissionWildcardAsync(cancellationToken).ConfigureAwait(false);
+
+            // Bootstrap admin + platform claims (giữ nguyên — DEC-ARC-007)
+            var aligner = services.GetRequiredService<SystemAuthorizationAligner>();
+            await aligner.AlignAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

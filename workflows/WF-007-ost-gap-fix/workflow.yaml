@@ -1,0 +1,112 @@
+id: WF-007
+type: refactor
+title: "OST gap fix — sửa duplicate ID docgraph + bổ sung unit test FR-006/007/009 + catalog + integration test"
+module: OST
+status: done
+
+approvals:
+  - approved_by: hoangnh
+    approved_at: 2026-12-04T23:33:00+07:00
+    content: "Duyệt WF-007: 5 bước (fix heading + 3 bước test + verify), phạm vi OST gap G1-G5"
+    source: chat
+  - approved_by: hoangnh
+    approved_at: 2026-12-04T23:50:00+07:00
+    content: "Duyệt thêm bước 06-07: integration test EF cho OrgUnitTypeService + OrgUnitMemberService"
+    source: chat
+
+steps:
+  - id: 01-fix-heading
+    name: fix-heading
+    owner: business-analyst
+    inputs:
+      - "docgraph_check: 5 duplicate ID (OST-FR-001/002/003/006/007 trong ac.md)"
+    acceptance:
+      - "0 FAIL duplicate-id cho module OST khi chạy docgraph_check"
+      - "Nội dung AC không đổi — chỉ sửa format heading"
+    gate: none
+    status: done
+
+  - id: 02-test-unittype
+    name: test-unittype
+    owner: backend-developer
+    inputs:
+      - "codegraph: OrgUnitTypeService (CRUD + seed + delete guard)"
+      - "docs/org-structure/ost-catalogs/ac.md: AC-021…023"
+    acceptance:
+      - "dotnet test 0 fail"
+      - "≥ 4 test method cho OrgUnitTypeService: create, update, delete success, delete in-use reject"
+      - "Mỗi AC-021/022/023 có ≥ 1 test"
+    gate: none
+    status: done
+
+  - id: 03-test-member
+    name: test-member
+    owner: backend-developer
+    inputs:
+      - "codegraph: OrgUnitMemberService (CRUD + claim sync + count)"
+      - "docs/org-structure/ost-members/ac.md: AC-030…032"
+    acceptance:
+      - "dotnet test 0 fail"
+      - "≥ 4 test method cho OrgUnitMemberService: create, update, set-active, count"
+      - "Mỗi AC-030/031/032 có ≥ 1 test"
+    gate: none
+    status: done
+
+  - id: 04-test-catalog-misc
+    name: test-catalog-misc
+    owner: backend-developer
+    inputs:
+      - "codegraph: JobTitleCatalogService, JobGradeService, JobPositionService, LegalEntityProfileService"
+      - "docs/org-structure/ost-catalogs/ac.md: AC-024…026"
+    acceptance:
+      - "dotnet test 0 fail"
+      - "≥ 3 test method: JobTitle happy path (AC-024), JobGrade/JobPosition seed-on-first-access"
+      - "LegalEntityProfileService: ≥ 1 test (save + get round-trip)"
+    gate: none
+    status: done
+
+  - id: 05-verify
+    name: verify
+    owner: backend-developer
+    inputs:
+      - "01-fix-heading: docgraph 0 FAIL"
+      - "02/03/04: dotnet test all pass"
+    acceptance:
+      - "dotnet test toàn bộ OrgStructureCatalog: 0 fail"
+      - "docgraph_check module OST: 0 FAIL"
+      - "tsc --noEmit autotest/sample: pass (không regression)"
+    gate: none
+    status: done
+
+  - id: 06-integration-test
+    name: integration-test
+    owner: backend-developer
+    inputs:
+      - "codegraph: OrgUnitTypeService, OrgUnitMemberService, IOrgStructureDbContextProvider"
+      - "EF InMemory pattern từ UnitTest/Authorization/Helpers/InMemoryTestDbContext.cs"
+    acceptance:
+      - "dotnet test 0 fail"
+      - "≥ 4 test cho OrgUnitTypeService: create, create duplicate reject, delete, delete in-use reject"
+      - "≥ 3 test cho OrgUnitMemberService: create, set-active, count"
+    gate: none
+    status: done
+
+runs:
+  - step: 01-fix-heading
+    role: business-analyst
+    at: 2026-12-04T16:34:00Z
+  - step: 02-test-unittype
+    role: backend-developer
+    at: 2026-12-04T16:40:00Z
+  - step: 03-test-member
+    role: backend-developer
+    at: 2026-12-04T16:40:00Z
+  - step: 04-test-catalog-misc
+    role: backend-developer
+    at: 2026-12-04T16:40:00Z
+  - step: 05-verify
+    role: backend-developer
+    at: 2026-12-04T16:43:00Z
+  - step: 06-integration-test
+    role: backend-developer
+    at: 2026-12-04T16:55:00Z

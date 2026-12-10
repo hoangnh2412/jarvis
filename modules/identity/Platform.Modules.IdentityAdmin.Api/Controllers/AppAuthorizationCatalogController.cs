@@ -1,22 +1,22 @@
 using Asp.Versioning;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Platform.Authorization.Abstractions;
 using Platform.Authorization.EntityFramework.Persistence;
 using Platform.Modules.IdentityAdmin.Abstractions;
+using Platform.Modules.IdentityAdmin.Services;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.IdentityAdmin.Api.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
-[Authorize]
 [Route("api/v{version:apiVersion}/app/authorization")]
 public sealed class AppAuthorizationCatalogController(
     IPermissionProvider permissions,
     IPermissionCatalogProvider catalog,
-    IdentityDbContextBase identityDb) : ControllerBase
+    IdentityDbContextBase identityDb) : AppApiControllerBase
 {
     [HttpGet("catalog")]
     public async Task<IActionResult> Catalog(CancellationToken cancellationToken)
@@ -43,9 +43,7 @@ public sealed class AppAuthorizationCatalogController(
     [HttpGet("me")]
     public async Task<IActionResult> Me(CancellationToken cancellationToken)
     {
-        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(raw, out var userId))
-            return Unauthorized();
+        var userId = PrincipalUserId.Require(User);
 
         var granted = await permissions.GetPermissionsAsync(userId, cancellationToken).ConfigureAwait(false);
         if (granted.Any(catalog.IsFullAccessPermission))

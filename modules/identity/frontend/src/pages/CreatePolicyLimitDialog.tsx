@@ -36,12 +36,12 @@ export function CreatePolicyLimitDialog({ open, editPolicy, onClose, onSaved }: 
   const editLocked = editPolicy ? !canMutatePolicyCatalog(editPolicy) : false
 
   const operandsQuery = useQuery({
-    queryKey: identityQueryKeys.authorizationOperands,
+    queryKey: identityQueryKeys.authorizationOperands(),
     queryFn: listAuthorizationOperands,
     enabled: open,
   })
   const operatorsQuery = useQuery({
-    queryKey: identityQueryKeys.authorizationOperators,
+    queryKey: identityQueryKeys.authorizationOperators(),
     queryFn: listAuthorizationOperators,
     enabled: open,
   })
@@ -105,9 +105,9 @@ export function CreatePolicyLimitDialog({ open, editPolicy, onClose, onSaved }: 
     },
     onError: notifyApiError,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.authorizationPolicies })
-      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.policyLimits })
-      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.permissionCatalog })
+      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.authorizationPolicies() })
+      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.policyLimits() })
+      await queryClient.invalidateQueries({ queryKey: identityQueryKeys.permissionCatalog() })
       notify.success(isEdit ? 'Đã lưu phạm vi truy cập.' : 'Đã tạo phạm vi truy cập.')
       onSaved?.()
       onClose()

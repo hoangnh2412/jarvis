@@ -24,12 +24,12 @@ public sealed class UpdateTenantHttpRequest
     public string? ConnectionString { get; set; }
 }
 
-public sealed class SetTenantActiveHttpRequest
-{
-    public bool IsActive { get; set; }
-}
-
 public sealed class SetTenantParentHttpRequest
 {
     public Guid? ParentId { get; set; }
+}
+
+public sealed class SetTenantConnectionHttpRequest
+{
+    public string? ConnectionString { get; set; }
 }

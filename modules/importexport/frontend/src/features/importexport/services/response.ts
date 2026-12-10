@@ -31,18 +31,19 @@ export function unwrap<T>(body: unknown, fallback: string): T {
     throw new Error(fallback)
   }
 
+  // Envelope lỗi: ném nguyên body để page hiện `[code] message` của backend (getErrorMessage).
   if (isPlatformResponse(body)) {
     if (body.data == null) {
-      throw new Error(
-        body.error?.systemMessage || body.error?.message || fallback,
-      )
+      if (body.error) throw body
+      throw new Error(fallback)
     }
     return body.data as T
   }
 
   if (isLegacyEnvelope(body)) {
     if (body.data == null) {
-      throw new Error(body.message || fallback)
+      if (body.message) throw body
+      throw new Error(fallback)
     }
     return body.data as T
   }

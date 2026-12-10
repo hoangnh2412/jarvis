@@ -1,8 +1,12 @@
 namespace Platform.Modules.IdentityAdmin.DependencyInjection;
 
+using Platform.Modules.IdentityAdmin.Abstractions;
+using Platform.Modules.IdentityAdmin.Authorization;
 using Platform.Modules.IdentityAdmin.Commands;
 using Platform.Modules.IdentityAdmin.Queries;
+using Platform.Modules.IdentityAdmin.Services;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Platform.DDD.Application.Contracts.Commands;
 using Platform.DDD.Application.Contracts.Queries;
 
@@ -10,6 +14,13 @@ public static class IdentityAdminDependencyInjection
 {
     public static IServiceCollection AddIdentityAdminApplication(this IServiceCollection services)
     {
+        services.TryAddScoped<PlatformIdentityManagers>();
+        services.TryAddScoped<SystemAuthorizationAligner>();
+        services.TryAddScoped<IdentityInstallService>();
+        services.TryAddScoped<ISystemInstallService>(sp => sp.GetRequiredService<IdentityInstallService>());
+        services.TryAddScoped<PlatformUserAdminService>();
+        services.TryAddScoped<IPlatformUserAdminService>(sp => sp.GetRequiredService<PlatformUserAdminService>());
+
         services.AddScoped<CreateUserCommandHandler>();
         services.AddScoped<IAsyncCommandHandler<CreateUserCommand, CreateUserResponse>>(
             provider => provider.GetRequiredService<CreateUserCommandHandler>());

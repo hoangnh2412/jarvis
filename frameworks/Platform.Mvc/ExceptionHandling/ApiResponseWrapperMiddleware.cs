@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Platform.Mvc.ExceptionHandling;
 
@@ -130,7 +131,8 @@ public class ApiResponseWrapperMiddleware(
 
     private static (BaseResponse, HttpStatusCode) GenerateResponseContent(HttpContext context, Exception ex)
     {
-        var (response, httpStatusCode) = (new BaseResponse(BaseErrorCode.Error, new BaseResponseError(ex.Message, null)), HttpStatusCode.InternalServerError);
+        // shortcut: lỗi chưa map (không thuộc họ BusinessException) tạm giữ ex.Message cho người dùng — đổi sang Description của 99500 + ex.Message vào systemMessage khi service hết ném exception hệ thống cho lỗi nghiệp vụ.
+        var (response, httpStatusCode) = (new BaseResponse(BaseErrorCode.InternalServerError, new BaseResponseError(ex.Message, null)), HttpStatusCode.InternalServerError);
 
         if (ex is BusinessException)
             (response, httpStatusCode) = ParseStatusCode<BusinessException>(ex);
@@ -171,7 +173,7 @@ public class ApiResponseWrapperMiddleware(
             return (new BaseResponse<object>(businessException.Code, businessException.Content, new BaseResponseError(businessException.Message, businessException.SystemMessage)), businessException.HttpStatusCode);
         }
 
-        return (new BaseResponse(BaseErrorCode.Error, new BaseResponseError(ex.Message, null)), HttpStatusCode.InternalServerError);
+        return (new BaseResponse(BaseErrorCode.InternalServerError, new BaseResponseError(ex.Message, null)), HttpStatusCode.InternalServerError);
     }
 
     private string GenerateResponseContent(HttpContext context, string content)
@@ -179,12 +181,9 @@ public class ApiResponseWrapperMiddleware(
         if (context.Response.StatusCode == HttpStatusCode.OK.GetHashCode())
             return ParseSuccessContent(context, content);
 
-        if (context.Response.StatusCode == HttpStatusCode.BadRequest.GetHashCode())
-            return ParseBadRequest(context, content);
-
-        var statusCodes = new int[] { HttpStatusCode.Unauthorized.GetHashCode(), HttpStatusCode.Forbidden.GetHashCode(), HttpStatusCode.NotFound.GetHashCode() };
+        var statusCodes = new int[] { HttpStatusCode.BadRequest.GetHashCode(), HttpStatusCode.Unauthorized.GetHashCode(), HttpStatusCode.Forbidden.GetHashCode(), HttpStatusCode.NotFound.GetHashCode() };
         if (statusCodes.Contains(context.Response.StatusCode))
-            return ParseErrorContent(context, content, BaseErrorCode.Error);
+            return ParseErrorContent(content, context.Response.StatusCode);
 
         return content;
     }
@@ -199,29 +198,106 @@ public class ApiResponseWrapperMiddleware(
         return JsonConvert.SerializeObject(response, _jsonOption.SerializerSettings);
     }
 
-    private string ParseErrorContent(HttpContext context, string content, string defaultCode)
+    /// <summary>
+    /// Body lỗi của action trả tay (<c>BadRequest</c> / <c>Unauthorized</c> / <c>Forbid</c> / <c>NotFound</c>) → <see cref="BaseResponse"/>
+    /// có <c>code</c> + <c>error.message</c>, để client hiển thị nguyên câu backend. Body đã là <see cref="BaseResponse"/> thì giữ nguyên.
+    /// Body không có mã đúng format (5 chữ số) ⇒ mã <c>99{status}</c>; không có câu do người viết đặt ⇒ <c>Description</c> của mã trong catalog.
+    /// Body là mảng (vd. <c>BadRequest(result.Errors)</c>) ⇒ mảng đi ở <c>data</c>.
+    /// </summary>
+    private string ParseErrorContent(string content, int statusCode)
     {
-        if (string.IsNullOrEmpty(content))
-            content = defaultCode;
+        var token = ParseJsonToken(content);
+        var body = token as JObject;
+        var isBaseResponse = body?.GetValue("error", StringComparison.OrdinalIgnoreCase) is JObject;
+        if (isBaseResponse)
+            return NormalizeBaseResponse(content, statusCode);
 
-        return JsonConvert.SerializeObject(new BaseResponse(content), _jsonOption.SerializerSettings);
+        var bodyCode = ReadString(body, "code");
+        var code = ErrorCodeHelper.IsErrorCode(bodyCode) ? bodyCode! : HttpStatusErrorCode(statusCode);
+        // `title` của ProblemDetails là reason phrase tự sinh ⇒ chỉ dùng khi catalog không có câu cho mã.
+        var message = token?.Type == JTokenType.String
+            ? token.Value<string>()
+            : ReadString(body, "message", "error", "detail") ?? CatalogMessage(code) ?? ReadString(body, "title");
+        var error = string.IsNullOrWhiteSpace(message) ? null : new BaseResponseError(message);
+        var errors = token is JArray ? token : body?.GetValue("errors", StringComparison.OrdinalIgnoreCase);
+
+        BaseResponse response = errors is null
+            ? new BaseResponse(code, error)
+            : new BaseResponse<object>(code, error) { Data = errors };
+        return JsonConvert.SerializeObject(response, _jsonOption.SerializerSettings);
     }
 
-    private string ParseBadRequest(HttpContext context, string content)
+    /// <summary>
+    /// Body đã là <see cref="BaseResponse"/> (vd. lỗi model 400): giữ <c>data</c>; mã sai format ⇒ <c>99{status}</c>;
+    /// <c>error.message</c> trống ⇒ câu catalog của mã, rồi của <c>99{status}</c>.
+    /// </summary>
+    private string NormalizeBaseResponse(string content, int statusCode)
     {
-        var response = new BaseResponse(BaseErrorCode.Error);
+        var response = JsonConvert.DeserializeObject<BaseResponse<object>>(content, _jsonOption.SerializerSettings)!;
+        var statusCode99 = HttpStatusErrorCode(statusCode);
+        if (!ErrorCodeHelper.IsErrorCode(response.Code))
+            response.Code = BaseResponse.GenerateCode(statusCode99);
+
+        response.Error ??= new BaseResponseError();
+        if (string.IsNullOrWhiteSpace(response.Error.Message))
+            response.Error.Message = CatalogMessage(response.Code!) ?? CatalogMessage(statusCode99);
+
+        // Không có data ⇒ giữ hình dạng BaseResponse (không thêm "data": null).
+        BaseResponse output = response.Data is not null
+            ? response
+            : new BaseResponse
+            {
+                TraceId = response.TraceId,
+                SpanId = response.SpanId,
+                TraceParent = response.TraceParent,
+                Timestamp = response.Timestamp,
+                Code = response.Code,
+                Error = response.Error,
+            };
+        return JsonConvert.SerializeObject(output, _jsonOption.SerializerSettings);
+    }
+
+    private static string HttpStatusErrorCode(int statusCode) => statusCode switch
+    {
+        StatusCodes.Status400BadRequest => BaseErrorCode.BadRequest,
+        StatusCodes.Status401Unauthorized => BaseErrorCode.Unauthorized,
+        StatusCodes.Status403Forbidden => BaseErrorCode.Forbidden,
+        StatusCodes.Status404NotFound => BaseErrorCode.NotFound,
+        _ => BaseErrorCode.Error,
+    };
+
+    private static string? CatalogMessage(string code)
+    {
+        var message = ErrorCodeHelper.GetMessage(code);
+        return string.IsNullOrWhiteSpace(message) ? null : message;
+    }
+
+    private JToken? ParseJsonToken(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return null;
 
         try
         {
-            response = JsonConvert.DeserializeObject<BaseResponse>(content, _jsonOption.SerializerSettings);
-            if (response == null)
-                _logger.LogError("Cannot deserialize: {content}", content);
+            return JToken.Parse(content);
         }
-        catch (Exception ex)
+        catch (JsonReaderException)
         {
-            _logger.LogError(ex, "{message}", ex.Message);
+            // Body text/plain (vd. BadRequest("...")) — chính chuỗi đó là câu lỗi.
+            return new JValue(content);
+        }
+    }
+
+    private static string? ReadString(JObject? body, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var value = body?.GetValue(name, StringComparison.OrdinalIgnoreCase);
+            var isText = value?.Type is JTokenType.String or JTokenType.Integer;
+            if (isText && !string.IsNullOrWhiteSpace(value!.ToString()))
+                return value.ToString();
         }
 
-        return JsonConvert.SerializeObject(response, _jsonOption.SerializerSettings);
+        return null;
     }
 }

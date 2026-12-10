@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AdminList, ConfirmDialog, FeatureDialog, Tag, notify, type AdminListColumn, type RowActionItem } from '@platform/core'
+import { AdminList, ConfirmDialog, FeatureDialog, Tag, getErrorMessage, notify, type AdminListColumn, type RowActionItem } from '@platform/core'
 import { Lock, Pencil, Plus, Trash2, Unlock } from 'lucide-react'
 import {
   createSystemUser,
@@ -71,8 +71,8 @@ export type UsersPageProps = {
 /** Trang danh sách người dùng của tenant; thêm/sửa qua dialog. */
 export function UsersPage({ loadOrgUnits, saveUserOrgUnit, content }: UsersPageProps) {
   const queryClient = useQueryClient()
-  const usersQuery = useQuery({ queryKey: identityQueryKeys.users, queryFn: listSystemUsers, retry: false })
-  const rolesQuery = useQuery({ queryKey: identityQueryKeys.roles, queryFn: listSystemRoles, retry: false })
+  const usersQuery = useQuery({ queryKey: identityQueryKeys.users(), queryFn: listSystemUsers, retry: false })
+  const rolesQuery = useQuery({ queryKey: identityQueryKeys.roles(), queryFn: listSystemRoles, retry: false })
 
   useEffect(() => {
     if (usersQuery.isError) notifyApiError(usersQuery.error)
@@ -85,7 +85,7 @@ export function UsersPage({ loadOrgUnits, saveUserOrgUnit, content }: UsersPageP
   const roles = rolesQuery.data ?? []
 
   const refreshUsers = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.users })
+    await queryClient.invalidateQueries({ queryKey: identityQueryKeys.users() })
   }, [queryClient])
 
   const saveMutation = useMutation({
@@ -227,7 +227,7 @@ export function UsersPage({ loadOrgUnits, saveUserOrgUnit, content }: UsersPageP
         searchPlaceholder="Tìm tên, email, vai trò..."
         emptyMessage={
           usersQuery.isError
-            ? 'Không tải được danh sách người dùng.'
+            ? getErrorMessage(usersQuery.error, 'Không tải được danh sách người dùng.')
             : usersQuery.isLoading
               ? 'Đang tải danh sách người dùng…'
               : 'Không tìm thấy người dùng phù hợp.'

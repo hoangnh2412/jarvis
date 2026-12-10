@@ -9,19 +9,17 @@ namespace Platform.OrgStructure.EntityFramework.Extensions;
 
 public static class PlatformOrgStructureEntityFrameworkExtensions
 {
-    public static PlatformOrgStructureBuilder<TUnit, TLegalEntity, TJobTitle, TPosition> UseEntityFramework<
-        TUnit, TLegalEntity, TJobTitle, TPosition, TUnitOfWork>(
-        this PlatformOrgStructureBuilder<TUnit, TLegalEntity, TJobTitle, TPosition> builder)
+    public static PlatformOrgStructureBuilder<TUnit, TLegalEntity> UseEntityFramework<
+        TUnit, TLegalEntity, TUnitOfWork>(
+        this PlatformOrgStructureBuilder<TUnit, TLegalEntity> builder)
         where TUnit : class, IOrganizationalUnitEntity
         where TLegalEntity : class, ILegalEntityEntity
-        where TJobTitle : class, IJobTitleEntity
-        where TPosition : class, IPositionEntity
         where TUnitOfWork : class, IUnitOfWork
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.HostBuilder.Services.TryAddScoped<
-            IOrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition>,
-            OrgStructureStore<TUnit, TLegalEntity, TJobTitle, TPosition, TUnitOfWork>>();
+            IOrgStructureStore<TUnit, TLegalEntity>,
+            OrgStructureStore<TUnit, TLegalEntity, TUnitOfWork>>();
         return builder;
     }
 }

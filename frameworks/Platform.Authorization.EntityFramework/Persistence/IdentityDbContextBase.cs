@@ -102,5 +102,17 @@ public abstract class IdentityDbContextBase : BaseStorageContext
             entity.Property(row => row.CreatedAtUtc).HasColumnType("timestamp without time zone");
             entity.Property(row => row.RevokedAtUtc).HasColumnType("timestamp without time zone");
         });
+
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.ToTable("UserSessions", "identity");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Realm).HasMaxLength(20).IsRequired();
+            entity.Property(row => row.DeviceInfo).HasMaxLength(500);
+            entity.Property(row => row.CreatedAtUtc).HasColumnType("timestamp without time zone");
+            entity.Property(row => row.ExpiresAtUtc).HasColumnType("timestamp without time zone");
+            entity.HasIndex(row => row.UserId);
+            entity.HasIndex(row => new { row.UserId, row.IsRevoked });
+        });
     }
 }

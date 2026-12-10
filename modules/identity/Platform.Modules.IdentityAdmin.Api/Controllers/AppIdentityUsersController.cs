@@ -1,6 +1,5 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Platform.DDD.Application.Contracts.Commands;
 using Platform.DDD.Application.Contracts.Queries;
@@ -8,17 +7,17 @@ using Platform.Modules.IdentityAdmin.Abstractions;
 using Platform.Modules.IdentityAdmin.Api.Models;
 using Platform.Modules.IdentityAdmin.Commands;
 using Platform.Modules.IdentityAdmin.Queries;
+using Platform.Authentication.Realms;
 
 namespace Platform.Modules.IdentityAdmin.Api.Controllers;
 
 [ApiController]
 [ApiVersion("1.0")]
-[Authorize]
 [Route("api/v{version:apiVersion}/app/users")]
 public sealed class AppIdentityUsersController(
     IAsyncCommandDispatcher commands,
     IAsyncQueryDispatcher queries,
-    IUserOrgScopeAdminService? orgScope = null) : ControllerBase
+    IUserOrgScopeAdminService? orgScope = null) : AppApiControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken cancellationToken)
@@ -90,19 +89,8 @@ public sealed class AppIdentityUsersController(
         [FromBody] IdentityUserScopeWrite input,
         CancellationToken cancellationToken)
     {
-        if (orgScope is null)
-            return NotFound();
-
-        var outcome = await orgScope.SetUserScopeAsync(userId, input.OrganizationalUnitId, cancellationToken)
-            .ConfigureAwait(false);
-
-        return outcome.Status switch
-        {
-            UserOrgScopeUpdateStatus.ScopeMissing => StatusCode(
-                StatusCodes.Status403Forbidden,
-                new { message = "Thiếu tenant hoặc tổ chức đang làm việc." }),
-            UserOrgScopeUpdateStatus.NotFound => NotFound(),
-            _ => Ok(outcome.Data),
-        };
+        var scopes = UserOrgScopeAdmin.Require(orgScope);
+        return Ok(await scopes.SetUserScopeAsync(userId, input.OrganizationalUnitId, cancellationToken)
+            .ConfigureAwait(false));
     }
 }

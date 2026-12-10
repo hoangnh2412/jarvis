@@ -1,0 +1,28 @@
+{
+  "name": "@platform/businessprofile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Business profile (hồ sơ doanh nghiệp) UI for Platform hosts",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@platform/core": "file:../../../frameworks/frontend",
+    "@platform/orgs": "file:../../orgs/frontend"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "~6.0.2"
+  }
+}

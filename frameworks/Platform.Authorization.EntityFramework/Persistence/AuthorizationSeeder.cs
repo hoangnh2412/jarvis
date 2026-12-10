@@ -82,40 +82,48 @@ public static class AuthorizationSeeder
 
     /// <summary>
     /// Role quản trị và policy chỉ dùng operand mặc định của platform.
+    /// GUID cố định từ <see cref="AuthorizationSeedConstants"/> (DEC-ARC-007) —
+    /// migration SQL đã insert; runtime seed chỉ là fallback.
     /// </summary>
     public static AuthorizationSeedCatalog AddPlatformDefaults(this AuthorizationSeedCatalog catalog)
     {
         catalog
-            .AddRole(NewSystemRole("ADMIN", "Admin", 1000))
-            .AddRole(NewSystemRole("TENANT_ADMIN", "TenantAdmin", 900))
-            .AddRole(NewSystemRole("ORG_ADMIN", "OrgAdmin", 800));
+            .AddRole(NewSystemRole(AuthorizationSeedConstants.AdminRoleId, "ADMIN", "Admin", 1000))
+            .AddRole(NewSystemRole(AuthorizationSeedConstants.TenantAdminRoleId, "TENANT_ADMIN", "TenantAdmin", 900))
+            .AddRole(NewSystemRole(AuthorizationSeedConstants.OrgAdminRoleId, "ORG_ADMIN", "OrgAdmin", 800));
 
         catalog
             .AddPolicy(NewSystemPolicy(
+                AuthorizationSeedConstants.SameTenantPolicyId,
                 "SAME_TENANT",
                 "Cùng tenant",
                 new PolicyRule
                 {
+                    Id = AuthorizationSeedConstants.SameTenantRuleId,
                     Order = 1,
                     LeftOperand = "Resource.TenantId",
                     Operator = "==",
                     RightOperand = "User.TenantId",
                 }))
             .AddPolicy(NewSystemPolicy(
+                AuthorizationSeedConstants.SameOrgPolicyId,
                 "SAME_ORG",
                 "Cùng đơn vị",
                 new PolicyRule
                 {
+                    Id = AuthorizationSeedConstants.SameOrgRuleId,
                     Order = 1,
                     LeftOperand = "Resource.OrgId",
                     Operator = "==",
                     RightOperand = "User.OrgId",
                 }))
             .AddPolicy(NewSystemPolicy(
+                AuthorizationSeedConstants.OwnerOnlyPolicyId,
                 "OWNER_ONLY",
                 "Chỉ của mình",
                 new PolicyRule
                 {
+                    Id = AuthorizationSeedConstants.OwnerOnlyRuleId,
                     Order = 1,
                     LeftOperand = "Resource.CreatedBy",
                     Operator = "==",
@@ -125,10 +133,10 @@ public static class AuthorizationSeeder
         return catalog;
     }
 
-    private static Role NewSystemRole(string normalizedName, string displayName, int roleLevel) =>
+    private static Role NewSystemRole(Guid id, string normalizedName, string displayName, int roleLevel) =>
         new()
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Name = normalizedName,
             NormalizedName = normalizedName,
             DisplayName = displayName,
@@ -136,9 +144,8 @@ public static class AuthorizationSeeder
             IsSystemRole = true,
         };
 
-    private static Policy NewSystemPolicy(string code, string name, params PolicyRule[] rules)
+    private static Policy NewSystemPolicy(Guid policyId, string code, string name, params PolicyRule[] rules)
     {
-        var policyId = Guid.NewGuid();
         return new Policy
         {
             Id = policyId,
@@ -150,7 +157,6 @@ public static class AuthorizationSeeder
             Rules = rules
                 .Select(rule =>
                 {
-                    rule.Id = Guid.NewGuid();
                     rule.PolicyId = policyId;
                     return rule;
                 })
