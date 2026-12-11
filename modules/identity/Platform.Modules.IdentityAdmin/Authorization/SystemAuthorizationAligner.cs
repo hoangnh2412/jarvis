@@ -25,9 +25,9 @@ public sealed class SystemAuthorizationAligner(
 
     public const string OrgAdminRole = "ORG_ADMIN";
 
-    public const string SameTenantPolicy = "SAME_TENANT";
+    public const string SameTenantPolicy = "P_SAME_TENANT";
 
-    public const string SameOrgPolicy = "SAME_ORG";
+    public const string SameOrgPolicy = "P_SAME_ORG";
 
     /// <summary>
     /// DEC-ARC-007: permission/policy seed cho TenantAdmin/OrgAdmin đã chuyển sang engine

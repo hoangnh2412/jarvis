@@ -92,10 +92,11 @@ public static class AuthorizationSeeder
             .AddRole(NewSystemRole(AuthorizationSeedConstants.TenantAdminRoleId, "TENANT_ADMIN", "TenantAdmin", 900))
             .AddRole(NewSystemRole(AuthorizationSeedConstants.OrgAdminRoleId, "ORG_ADMIN", "OrgAdmin", 800));
 
+        // Giữ mã policy VNA đang lưu vì các GUID cố định đã tồn tại trong DB.
         catalog
             .AddPolicy(NewSystemPolicy(
                 AuthorizationSeedConstants.SameTenantPolicyId,
-                "SAME_TENANT",
+                "P_SAME_TENANT",
                 "Cùng tenant",
                 new PolicyRule
                 {
@@ -107,7 +108,7 @@ public static class AuthorizationSeeder
                 }))
             .AddPolicy(NewSystemPolicy(
                 AuthorizationSeedConstants.SameOrgPolicyId,
-                "SAME_ORG",
+                "P_SAME_ORG",
                 "Cùng đơn vị",
                 new PolicyRule
                 {
@@ -119,7 +120,7 @@ public static class AuthorizationSeeder
                 }))
             .AddPolicy(NewSystemPolicy(
                 AuthorizationSeedConstants.OwnerOnlyPolicyId,
-                "OWNER_ONLY",
+                "P_OWNER_ONLY",
                 "Chỉ của mình",
                 new PolicyRule
                 {

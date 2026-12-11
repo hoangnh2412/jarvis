@@ -130,7 +130,7 @@ public sealed class AuthorizationEngine : IAuthorizationEngine
             return AccessDecision.Allow(policyCode: "SYSTEM_ADMIN_BYPASS");
 
         // TenantAdmin → SAME_TENANT, OrgAdmin → SAME_ORG.
-        var policyCode = role == SystemRoleKind.TenantAdmin ? "SAME_TENANT" : "SAME_ORG";
+        var policyCode = role == SystemRoleKind.TenantAdmin ? "P_SAME_TENANT" : "P_SAME_ORG";
         var policy = await _policyProvider.GetPolicyByCodeAsync(policyCode, cancellationToken);
         if (policy is null)
             return AccessDecision.Deny($"Chính sách hệ thống '{policyCode}' chưa được seed");

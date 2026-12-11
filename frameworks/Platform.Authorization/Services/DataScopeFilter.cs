@@ -134,7 +134,7 @@ public sealed class DataScopeFilter : IDataScopeFilter
         if (role == SystemRoleKind.Admin)
             return null;
 
-        var policyCode = role == SystemRoleKind.TenantAdmin ? "SAME_TENANT" : "SAME_ORG";
+        var policyCode = role == SystemRoleKind.TenantAdmin ? "P_SAME_TENANT" : "P_SAME_ORG";
         var policy = await _policyProvider.GetPolicyByCodeAsync(policyCode, cancellationToken);
         if (policy is null)
             return null; // Policy chưa seed — an toàn bypass thay vì deny-all.
