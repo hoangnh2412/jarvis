@@ -24,11 +24,7 @@ public sealed class ForceLogoutCommandHandler(
     /// <summary>Thu hồi DB trước, rồi đánh dấu từng session Id đang hoạt động vào cache (BR-012, BR-014).</summary>
     private async Task RevokeAndCacheAsync(DbContext db, Guid userId, CancellationToken cancellationToken)
     {
-        var activeSessions = await UserSessions.ListActiveAsync(db, userId, cancellationToken).ConfigureAwait(false);
-        if (activeSessions.Count == 0)
-            return;
-
-        await UserSessions.RevokeAllExceptAsync(db, userId, exceptSessionId: null, cancellationToken)
+        var activeSessions = await UserSessions.RevokeAllForUserAsync(db, userId, cancellationToken)
             .ConfigureAwait(false);
 
         foreach (var session in activeSessions)
