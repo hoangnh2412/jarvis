@@ -96,6 +96,34 @@ public sealed class UserSessionTests
         Assert.Empty(await UserSessions.ListActiveAsync(db, userId, CancellationToken.None));
     }
 
+    /// <summary>Không được dùng refresh token để quay lại sau khi quản trị viên buộc đăng xuất.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RevokeAllForUserAsync_blocks_refresh_only_for_target(bool hasSession)
+    {
+        await using var db = CreateDb();
+        var target = Guid.NewGuid();
+        if (hasSession)
+            await UserSessions.CreateAsync(db, target, "app", null, null, TimeSpan.FromHours(1), null, 0, CancellationToken.None);
+
+        foreach (var id in new[] { target, target, Guid.NewGuid() })
+            db.Set<UserRefreshToken>().Add(new UserRefreshToken
+            {
+                Id = Guid.NewGuid(), UserId = id, TokenHash = Guid.NewGuid().ToString(),
+                CreatedAtUtc = DateTime.UtcNow, ExpiresAtUtc = DateTime.UtcNow.AddDays(1)
+            });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var revoked = await UserSessions.RevokeAllForUserAsync(db, target, CancellationToken.None);
+        db.ChangeTracker.Clear();
+        Assert.Equal(hasSession ? 1 : 0, revoked.Count);
+        Assert.Empty(await UserSessions.ListActiveAsync(db, target, CancellationToken.None));
+        Assert.Equal(2, await db.Set<UserRefreshToken>().CountAsync(t => t.UserId == target && t.RevokedAtUtc != null));
+        Assert.Single(await db.Set<UserRefreshToken>().Where(t => t.UserId != target && t.RevokedAtUtc == null).ToListAsync());
+    }
+
     private static SessionTestDbContext CreateDb() =>
         new(new DbContextOptionsBuilder<SessionTestDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())

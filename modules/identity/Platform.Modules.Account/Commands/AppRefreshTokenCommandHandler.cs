@@ -37,6 +37,10 @@ public sealed class AppRefreshTokenCommandHandler(
         if (user is null || user.TenantId is not Guid tenantId || user.OrgId is not Guid orgId)
             throw new BusinessException(AccountErrorCode.RefreshTokenInvalid);
 
+        // Chặn cấp phiên mới trong khoảng thời gian tài khoản đã khóa nhưng chưa thu hồi hết token.
+        if (user.LockoutEnd is DateTimeOffset lockedUntil && lockedUntil > DateTimeOffset.UtcNow)
+            throw new BusinessException(AccountErrorCode.AccountLocked);
+
         // Khoá có hiệu lực ở lần làm mới phiên kế tiếp (ADR 2026-11-19 D4).
         var readOnly = await AppSessionLock
             .RequireUsableAsync(locks, tenantId, orgId, cancellationToken)
