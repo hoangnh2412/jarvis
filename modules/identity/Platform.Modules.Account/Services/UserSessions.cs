@@ -95,7 +95,7 @@ public static class UserSessions
         CancellationToken cancellationToken)
     {
         var now = DateTimeExtension.UtcTimestamp();
-        return await db.Set<UserSession>().AsTracking()
+        return await db.Set<UserSession>()
             .Where(row => row.UserId == userId && !row.IsRevoked && row.ExpiresAtUtc > now)
             .OrderByDescending(row => row.CreatedAtUtc)
             .ToListAsync(cancellationToken)
@@ -108,7 +108,7 @@ public static class UserSessions
     {
         // Refresh token còn hiệu lực sau khi phiên cuối hết hạn nên phải tra độc lập.
         var now = DateTimeExtension.UtcTimestamp();
-        var tokens = await db.Set<UserRefreshToken>().AsTracking()
+        var tokens = await db.Set<UserRefreshToken>()
             .Where(row => row.UserId == userId && row.RevokedAtUtc == null && row.ExpiresAtUtc > now)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var sessions = await ListActiveAsync(db, userId, cancellationToken).ConfigureAwait(false);
